@@ -6,6 +6,7 @@ import { CANVAS_W, CANVAS_H, PITCH, COLORS } from './config.js';
 import { CLUBS, clubRating } from './data/teams.js';
 import { TIPS } from './data/names.js';
 import { motmScore } from './player.js';
+import { drawFigure, drawDive } from './figures.js';
 
 function panel(ctx, x, y, w, h) {
   ctx.save();
@@ -315,6 +316,58 @@ export function drawFulltime(ctx, S) {
     ctx.fillText(S.cupLine || '', CANVAS_W / 2, 800);
   }
   ctx.restore();
+  drawFulltimeScene(ctx, m);
+}
+
+// Full-time tableau: a strip of soaked pitch under the stats, the
+// winners with arms up and caked in mud, the losers trudging off.
+function drawFulltimeScene(ctx, m) {
+  const top = 830, h = 170;
+  ctx.save();
+  for (let i = 0; i < 8; i++) {
+    ctx.fillStyle = i % 2 ? '#2f6b30' : '#367a37';
+    ctx.fillRect((CANVAS_W / 8) * i, top, CANVAS_W / 8 + 1, h);
+  }
+  ctx.fillStyle = 'rgba(107,74,43,0.85)';
+  ctx.beginPath(); ctx.ellipse(300, top + 95, 150, 34, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(760, top + 110, 120, 28, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(185,200,210,0.8)';
+  ctx.beginPath(); ctx.ellipse(320, top + 98, 60, 13, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(0, top + 8); ctx.lineTo(CANVAS_W, top + 8); ctx.stroke();
+  // Rain over the strip (fixed streaks: the still frame stays identical).
+  ctx.strokeStyle = 'rgba(200,220,255,0.35)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let i = 0; i < 70; i++) {
+    const x = (i * 149) % CANVAS_W, y = top + ((i * 61) % (h - 20));
+    ctx.moveTo(x, y); ctx.lineTo(x - 4, y + 16);
+  }
+  ctx.stroke();
+  const winT = m.winner === 1 ? 1 : 0;
+  const winners = m.teams[winT].slice(0, 7);
+  const losers = m.teams[1 - winT].slice(1, 5);
+  const wClub = winT === 0 ? m.homeClub : m.awayClub;
+  const lClub = winT === 0 ? m.awayClub : m.homeClub;
+  const draw = m.winner !== 0 && m.winner !== 1;
+  winners.forEach((p, i) => {
+    const fake = Object.assign({}, p, {
+      x: 120 + i * 62, y: top + 108 + (i % 2) * 14,
+      vx: 0, vy: 0, facing: 0, legPhase: 0,
+      state: draw ? 'idle' : 'celebrate', stamina: 100,
+    });
+    drawFigure(ctx, fake, { club: wClub, gk: p.role === 'GK', muddy: true, scale: 1.25 });
+  });
+  losers.forEach((p, i) => {
+    const fake = Object.assign({}, p, {
+      x: 690 + i * 70, y: top + 112 + (i % 2) * 12,
+      vx: 40, vy: 0, facing: 0, legPhase: 0.8 + i * 0.9,
+      state: 'idle', stamina: 100,
+    });
+    drawFigure(ctx, fake, { club: lClub, muddy: true, scale: 1.2 });
+  });
+  ctx.restore();
 }
 
 function statRows(S) {
@@ -387,15 +440,16 @@ export function drawPenalties(ctx, S) {
   // Keeper: stands centre, dives to the chosen side on the kick.
   const kx = CANVAS_W / 2 + (pen.state === 'result' ? pen.keeperSide * 170 : 0);
   const ky = gy + gh - 60;
-  ctx.fillStyle = pen.turn === 0 ? m.awayClub.home : m.homeClub.home;
-  ctx.beginPath(); ctx.arc(kx, ky, 34, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.arc(kx, ky, 34, 0, Math.PI * 2); ctx.stroke();
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 22px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('GK', kx, ky + 8);
+  // Keeper: a big figure in the goalmouth; on the kick he dives full length.
+  const kTeam = pen.turn === 0 ? 1 : 0;
+  const kClub = kTeam === 0 ? m.homeClub : m.awayClub;
+  const keeper = m.teams[kTeam][0];
+  if (pen.state === 'result' && pen.keeperSide !== 0) {
+    drawDive(ctx, Object.assign({}, keeper, { x: kx, y: ky + 10, vx: pen.keeperSide * 100, vy: -40 }), kClub, 3.2);
+  } else {
+    drawFigure(ctx, Object.assign({}, keeper, { x: kx, y: ky + 40, vx: 0, vy: 0, facing: 0, state: 'idle', stamina: 100 }),
+      { club: kClub, gk: true, scale: 3.2 });
+  }
   // Aim marker.
   if (pen.state === 'aim') {
     const ax = CANVAS_W / 2 + pen.aim * 190;
@@ -410,6 +464,19 @@ export function drawPenalties(ctx, S) {
     title(ctx, pen.result, CANVAS_W / 2, gy + 120, 64, pen.result === 'SCORED' ? '#7ee787' : '#e5484d');
   }
   ctx.restore();
+
+  // The taker, back to camera, standing over the ball on the spot.
+  const tClub = pen.turn === 0 ? m.homeClub : m.awayClub;
+  const taker = m.teams[pen.turn][5 + (pen.round % 2)] || m.teams[pen.turn][5];
+  if (pen.state === 'aim') {
+    ctx.save();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(CANVAS_W / 2 - 92, 600, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#111'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.restore();
+    drawFigure(ctx, Object.assign({}, taker, { x: CANVAS_W / 2 - 150, y: 596, vx: 0, vy: 0, facing: 0, state: 'idle', stamina: 100 }),
+      { club: tClub, muddy: true, scale: 2.0 });
+  }
 
   // Power bar.
   ctx.save();

@@ -5,8 +5,10 @@ import { PITCH, GOAL_H, GOAL_W, COLORS, CANVAS_W, CANVAS_H } from './config.js';
 import { drawPitch, drawRuleStrip } from './pitch.js';
 import { crowdBob } from './crowd.js';
 import { shadowScale } from './ball.js';
-import { staminaZone } from './player.js';
 import { drawHUD } from './hud.js';
+import { drawFigure, drawSlide, drawDive } from './figures.js';
+import { drawWetSurface, drawPrints, drawSpray, isMuddy } from './pitchfx.js';
+import { beginCamera, endCamera, drawCamOverlay } from './camera.js';
 
 export function drawGame(ctx, S) {
   ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
@@ -23,18 +25,28 @@ export function drawGame(ctx, S) {
     if (S.shake < 0.4) S.shake = 0;
   }
 
+  const cam = S.cam;
+  if (cam) beginCamera(ctx, cam);
   drawCrowd(ctx, S);
   drawPitch(ctx, S.weather, S.weather.state);
+  drawWetSurface(ctx, S.weather, S.fx ? S.fx.t : 0);
+  if (S.fx) drawPrints(ctx, S.fx);
   drawBallTrail(ctx, S.ball);
-  drawPlayers(ctx, S);
-  drawBall(ctx, S.ball);
-  drawRain(ctx, S.weather);
+  drawPlayersAndBall(ctx, S);
+  if (S.fx) drawSpray(ctx, S.fx);
   drawSplashes(ctx, S.weather);
+  if (cam) endCamera(ctx);
+  drawRain(ctx, S.weather);
   drawConfetti(ctx, S.crowd);
   ctx.restore();
+  if (cam) drawCamOverlay(ctx, cam, cam.label || '');
 
-  drawHUD(ctx, S);
-  drawRuleStrip(ctx, 'MUD SLOWS YOU  ·  RAIN SKIDS THE BALL  ·  STAMINA WINS LATE');
+  // During GOAL CAM the letterbox carries the score; the HUD steps aside.
+  const goalCamOn = cam && cam.k > 0.5;
+  if (!goalCamOn) {
+    drawHUD(ctx, S);
+    drawRuleStrip(ctx, 'MUD SLOWS YOU  ·  RAIN SKIDS THE BALL  ·  STAMINA WINS LATE');
+  }
   drawBanner(ctx, S);
   drawMessage(ctx, S);
 }
@@ -108,90 +120,26 @@ function drawBallTrail(ctx, ball) {
   }
 }
 
-// One player: shadow, kit disc with number, direction tick, stamina arc
-// when tired, tackle slide pose, celebrate arms.
-function drawPlayers(ctx, S) {
+// Players and the ball, depth-sorted by feet position so a figure
+// nearer the camera (lower on screen) overlaps the one behind it.
+function drawPlayersAndBall(ctx, S) {
   const m = S.match;
-  const all = [...m.teams[0], ...m.teams[1]];
-  for (const p of all) {
+  const items = [];
+  for (const p of [...m.teams[0], ...m.teams[1]]) items.push({ y: p.y, p });
+  items.push({ y: S.ball.y + 2, ball: true });
+  items.sort((a, b) => a.y - b.y);
+  for (const it of items) {
+    if (it.ball) { drawBall(ctx, S.ball); continue; }
+    const p = it.p;
     const club = p.team === 0 ? m.homeClub : m.awayClub;
-    const isControlled = S.controlled === p;
-    ctx.save();
-    // Shadow.
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 10, 13, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (p.state === 'tackle') {
-      // Sliding: a long low streak in the tackle direction.
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.facing);
-      ctx.fillStyle = club.home;
-      ctx.fillRect(-18, -6, 36, 12);
-      ctx.fillStyle = club.trim;
-      ctx.fillRect(8, -6, 6, 12);
-      ctx.restore();
-      continue;
-    }
-    if (p.state === 'dive') {
-      ctx.translate(p.x, p.y);
-      ctx.rotate(Math.atan2(p.vy, p.vx));
-      ctx.fillStyle = club.home;
-      ctx.fillRect(-20, -7, 40, 14);
-      ctx.restore();
-      continue;
-    }
-
-    // Body: kit disc with trim ring and shirt number.
-    ctx.fillStyle = club.home;
-    ctx.beginPath(); ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = club.trim;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2); ctx.stroke();
-    // Shorts wedge.
-    ctx.fillStyle = club.away;
-    ctx.beginPath();
-    ctx.moveTo(p.x, p.y);
-    ctx.arc(p.x, p.y, p.radius - 3, p.facing + 2.2, p.facing + 4.1);
-    ctx.closePath(); ctx.fill();
-    // Number.
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 13px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(String(p.number), p.x, p.y + 0.5);
-    // Facing tick.
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(p.x + Math.cos(p.facing) * (p.radius - 2), p.y + Math.sin(p.facing) * (p.radius - 2));
-    ctx.lineTo(p.x + Math.cos(p.facing) * (p.radius + 6), p.y + Math.sin(p.facing) * (p.radius + 6));
-    ctx.stroke();
-
-    // Stamina ring when not fresh: a coloured arc over the player.
-    const zone = staminaZone(p);
-    if (zone.name !== 'FRESH') {
-      ctx.strokeStyle = zone.color;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.radius + 5, -Math.PI / 2, -Math.PI / 2 + (p.stamina / 100) * Math.PI * 2);
-      ctx.stroke();
-    }
-
-    // Controlled player: a bright marker ring + arrow.
-    if (isControlled) {
-      ctx.strokeStyle = '#ffd23f';
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.radius + 10, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = '#ffd23f';
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y - p.radius - 22);
-      ctx.lineTo(p.x - 7, p.y - p.radius - 12);
-      ctx.lineTo(p.x + 7, p.y - p.radius - 12);
-      ctx.closePath(); ctx.fill();
-    }
-    ctx.restore();
+    if (p.state === 'tackle') { drawSlide(ctx, p, club); continue; }
+    if (p.state === 'dive') { drawDive(ctx, p, club); continue; }
+    drawFigure(ctx, p, {
+      club,
+      gk: p.role === 'GK',
+      controlled: S.controlled === p,
+      muddy: isMuddy(p),
+    });
   }
 }
 
@@ -201,34 +149,45 @@ function drawBall(ctx, ball) {
   ctx.save();
   ctx.fillStyle = 'rgba(0,0,0,0.32)';
   ctx.beginPath();
-  ctx.ellipse(ball.x, ball.y + 6, 10 * ss, 4 * ss, 0, 0, Math.PI * 2);
+  ctx.ellipse(ball.x, ball.y + 7, 13 * ss, 5 * ss, 0, 0, Math.PI * 2);
   ctx.fill();
 
   const bx = ball.x, by = ball.y - ball.z;
-  // Ball: white with a black pentagon patch and a spin marker so it
-  // reads at speed.
+  // Ball drawn ~1.5x the physics radius so it reads at thumbnail size:
+  // white leather, dark outline, rotating pentagon patches.
+  const R = ball.radius * 1.5;
   ctx.fillStyle = '#ffffff';
-  ctx.beginPath(); ctx.arc(bx, by, ball.radius, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#222222';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.arc(bx, by, ball.radius, 0, Math.PI * 2); ctx.stroke();
-  // Spin marker: a black wedge rotating with the roll.
+  ctx.beginPath(); ctx.arc(bx, by, R, 0, Math.PI * 2); ctx.fill();
   ctx.save();
+  ctx.beginPath(); ctx.arc(bx, by, R, 0, Math.PI * 2); ctx.clip();
   ctx.translate(bx, by);
-  ctx.rotate(ball.rolling);
-  ctx.fillStyle = '#222222';
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.arc(0, 0, ball.radius - 2, -0.5, 0.5);
-  ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#e5484d';
-  ctx.beginPath(); ctx.arc(ball.radius - 3, 0, 2, 0, Math.PI * 2); ctx.fill();
+  ctx.rotate(ball.rolling || 0);
+  ctx.fillStyle = '#1d1d1d';
+  for (let i = 0; i < 6; i++) {
+    const a0 = i === 0 ? 0 : (i - 1) * (Math.PI * 2 / 5);
+    const d = i === 0 ? 0 : R * 0.95;
+    const cx = Math.cos(a0) * d, cy = Math.sin(a0) * d;
+    const pr = i === 0 ? R * 0.38 : R * 0.32;
+    ctx.beginPath();
+    for (let k = 0; k < 5; k++) {
+      const ak = a0 + Math.PI / 2 + k * (Math.PI * 2 / 5);
+      const px = cx + Math.cos(ak) * pr, py = cy + Math.sin(ak) * pr;
+      if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath(); ctx.fill();
+  }
   ctx.restore();
+  // Mud smudge when the pitch is heavy + light highlight.
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.beginPath(); ctx.arc(bx - R * 0.35, by - R * 0.4, R * 0.28, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#111111';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(bx, by, R, 0, Math.PI * 2); ctx.stroke();
   // Wet-ball sheen.
   if (ball.skidding) {
     ctx.strokeStyle = 'rgba(255,255,255,0.7)';
     ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(bx, by, ball.radius + 3, 0.4, 1.6); ctx.stroke();
+    ctx.beginPath(); ctx.arc(bx, by, ball.radius * 1.5 + 3, 0.4, 1.6); ctx.stroke();
   }
   ctx.restore();
 }
