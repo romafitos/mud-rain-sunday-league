@@ -217,6 +217,12 @@ function setupShot(shot) {
   if (shot === 'goal') {
     const m = S.match;
     m.score = [1, 0];
+    // Stats must reconcile with the goal: it came from a shot on target,
+    // after ~90s of play (clock 01:30), so possession sums to 90s.
+    m.stats.shots = [1, 0];
+    m.stats.onTarget = [1, 0];
+    m.stats.tackles = [1, 0];
+    m.stats.possession = [55, 35];
     m.clock = 1530 % 180; // 02:30 into the half
     const scorer = m.teams[0][5];
     scorer.goals = 1;
