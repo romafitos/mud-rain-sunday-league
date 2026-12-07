@@ -194,6 +194,7 @@ function setupShot(shot) {
   if (shot === 'kickoff') {
     // Attacking move in the downpour: ball mid-pass with a trail.
     const m = S.match;
+    m.clock = 84; // 01:24, inside the 3-minute first half
     const fwd = m.teams[0][5];
     fwd.x = PITCH.x + PITCH.w * 0.62; fwd.y = PITCH.y + PITCH.h * 0.42;
     const fwd2 = m.teams[0][6];
