@@ -49,14 +49,14 @@ export const CLUBS = [
     id: 'thistle', name: 'Thistledown Wanderers', short: 'THI', village: 'Thistledown',
     home: '#b8860b', away: '#fff7d6', trim: '#2f4a1d',
     attack: 80, defence: 70, stamina: 74, keeper: 72,
-    motto: 'Soft on the eye, hard in the tackle.',
+    motto: 'Soft eye, hard tackle.',
     formation: '2-2-2',
   },
   {
     id: 'rookery', name: 'Rookery End FC', short: 'ROO', village: 'Rookery End',
     home: '#333333', away: '#f2f2f2', trim: '#ff6b6b',
     attack: 73, defence: 77, stamina: 82, keeper: 79,
-    motto: 'The rooks watch. The rooks remember.',
+    motto: 'The rooks remember.',
     formation: '2-2-2',
   },
 ];

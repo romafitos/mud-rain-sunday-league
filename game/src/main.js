@@ -239,11 +239,12 @@ function setupShot(shot) {
     m.teams[0][5].goals = 2;
     m.teams[0][5].tackles = 6;
     m.teams[1][6].goals = 1;
-    m.screen = 'fulltime';
+    S.screen = 'fulltime';
     m.phase = 'fulltime';
     m.winner = 0;
     m.loseCause = 'You won the mud. The village sings tonight.';
     m.motm = m.teams[0][5];
+    S.match.banner = null;
     return;
   }
 }
@@ -443,6 +444,8 @@ S.input.enableTouch();
 const params = new URLSearchParams(location.search);
 const shot = params.get('shot');
 if (shot) setupShot(shot);
+// Debug / test handle (read-only from the outside; the game never reads it).
+window.__MUD = S;
 window.addEventListener('pointerdown', () => S.audio.unlock(), { once: true });
 window.addEventListener('keydown', () => S.audio.unlock(), { once: true });
 requestAnimationFrame(frame);

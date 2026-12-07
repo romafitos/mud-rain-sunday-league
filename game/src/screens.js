@@ -134,16 +134,16 @@ export function drawSelect(ctx, S) {
     ctx.textBaseline = 'middle';
     ctx.fillText(club.short, x + 55, y + 56);
     ctx.restore();
-    // Name, village, rating bars.
+    // Name, village, rating bars (name sized to fit, motto truncated).
     ctx.save();
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 24px system-ui, sans-serif';
-    ctx.fillText(club.name, x + 108, y + 34);
+    ctx.font = 'bold 22px system-ui, sans-serif';
+    ctx.fillText(fitText(ctx, club.name, 264), x + 108, y + 34);
     ctx.fillStyle = COLORS.textDim;
-    ctx.font = '17px system-ui, sans-serif';
-    ctx.fillText(club.village + ' · ' + club.motto, x + 108, y + 62);
+    ctx.font = '15px system-ui, sans-serif';
+    ctx.fillText(fitText(ctx, club.village + ' · ' + club.motto, 316), x + 108, y + 62);
     drawRatingBar(ctx, 'ATK', club.attack, x + 108, y + 92);
     drawRatingBar(ctx, 'DEF', club.defence, x + 108, y + 114);
     ctx.fillStyle = COLORS.accent;
@@ -170,8 +170,15 @@ export function drawSelect(ctx, S) {
   ctx.restore();
 }
 
-function drawRatingBar(ctx, label, value, x, y) {
-  ctx.save();
+// Truncate text with an ellipsis so it never overflows its panel.
+function fitText(ctx, text, maxWidth) {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let t = text;
+  while (t.length > 1 && ctx.measureText(t + '…').width > maxWidth) t = t.slice(0, -1);
+  return t + '…';
+}
+
+function drawRatingBar(ctx, label, value, x, y) {  ctx.save();
   ctx.fillStyle = COLORS.textDim;
   ctx.font = 'bold 14px system-ui, sans-serif';
   ctx.textAlign = 'left';
