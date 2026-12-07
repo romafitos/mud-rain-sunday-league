@@ -42,6 +42,15 @@ no files besides the ones in `game/`.
 - 40+ crowd dots that wave, jump and chant when a goal goes in, plus
   confetti, a match-stats screen (possession, shots, pass accuracy,
   tackles) and a man of the match.
+- Real little footballers, not tokens: every player is a three-quarter
+  figure with a run cycle, kit colours, a big shirt number, a face and
+  hair of their own, and socks and shirts that get caked in mud.
+- A soaked pitch: wet sheen on the mowing stripes, puddles that ripple in
+  the rain, boot prints left in the mud, mud spray on sprints and slide
+  tackles, and a water mist behind a skidding ball.
+- GOAL CAM: when a goal goes in the camera punches in on the net, the
+  beaten keeper and the scorer, letterboxed with the scoreline, then eases
+  back out for the restart.
 - Synthesised sound only (WebAudio): kick thump, whistle, crowd roar,
   rain loop. No audio files. A storm sounds different from a drizzle —
   the rain loop follows the weather.
@@ -66,7 +75,10 @@ Every source file has one clear job, named for what it does:
 | `game/src/weather.js` | rain + mud model |
 | `game/src/crowd.js` | crowd, chants, confetti |
 | `game/src/pitch.js` | pitch markings + mud |
-| `game/src/render.js` | camera, trails, screen shake |
+| `game/src/render.js` | draw order, trails, screen shake |
+| `game/src/figures.js` | footballer figures: run cycle, slide, dive |
+| `game/src/pitchfx.js` | wet sheen, puddles, boot prints, spray |
+| `game/src/camera.js` | wide view + GOAL CAM zoom |
 | `game/src/audio.js` | synthesised sound |
 | `game/src/hud.js` | scoreboard, clock, stamina bars |
 | `game/src/screens.js` | menu, select, pause, full-time |
@@ -75,7 +87,9 @@ Every source file has one clear job, named for what it does:
 | `game/src/main.js` | boot + 60 Hz fixed-step loop |
 
 Deterministic: one seeded RNG, a fixed 60 Hz timestep, and `?shot=`
-states (`kickoff`, `goal`, `select`, `fulltime`) for screenshots.
+states (`kickoff`, `goal`, `goalcam`, `select`, `fulltime`) for screenshots.
+Automated play-tests read `window.render_game_to_text()` (a JSON view of
+the match) and step the loop with `window.advanceTime(ms)`.
 
 ## License
 
