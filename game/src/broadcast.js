@@ -75,16 +75,16 @@ function minimap(ctx, S, t) {
 
 function scoreboard(ctx, S) {
   const m = S.match;
-  ctx.fillStyle = 'rgba(10,16,10,0.88)'; ctx.fillRect(24, 20, 444, 58);
+  ctx.fillStyle = 'rgba(10,16,10,0.88)'; ctx.fillRect(24, 20, 540, 58);
   ctx.fillStyle = m.homeClub.home; ctx.fillRect(24, 20, 10, 58);
-  ctx.fillStyle = m.awayClub.home; ctx.fillRect(458, 20, 10, 58);
+  ctx.fillStyle = m.awayClub.home; ctx.fillRect(554, 20, 10, 58);
   ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
   ctx.fillStyle = '#fff'; ctx.font = 'bold 28px system-ui, sans-serif';
   ctx.fillText(m.homeClub.short, 84, 49); ctx.fillText(m.awayClub.short, 288, 49);
   ctx.fillStyle = '#ffd23f'; ctx.font = 'bold 36px system-ui, sans-serif';
   ctx.fillText(`${m.score[0]} : ${m.score[1]}`, 186, 50);
-  ctx.fillStyle = '#dfe8d2'; ctx.font = 'bold 22px system-ui, sans-serif';
-  ctx.fillText(clockText(m), 400, 50);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 34px system-ui, sans-serif';
+  ctx.fillText(clockText(m), 446, 50);
 }
 
 function infoCard(ctx, S) {

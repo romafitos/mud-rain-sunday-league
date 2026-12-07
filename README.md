@@ -83,11 +83,14 @@ Every source file has one clear job, named for what it does:
 | `game/src/hud.js` | scoreboard, clock, stamina bars |
 | `game/src/screens.js` | menu, select, pause, full-time |
 | `game/src/data/teams.js` | the 8 village clubs |
-| `game/src/data/names.js` | invented names, chants, lines |
+| `game/src/data/names.min.js` | invented names, chants, lines (data) |
+| `game/src/broadcast.js` | TV follow-cam, minimap, live twist chips, pass lanes |
+| `game/src/officials.js` | referee, assistants, fouls + yellows, benches, coaches |
+| `game/src/stadium.js` | terraces, corner flags in the wind |
 | `game/src/main.js` | boot + 60 Hz fixed-step loop |
 
 Deterministic: one seeded RNG, a fixed 60 Hz timestep, and `?shot=`
-states (`kickoff`, `goal`, `goalcam`, `select`, `fulltime`) for screenshots.
+states (`kickoff`, `foul`, `goal`, `goalcam`, `select`, `fulltime`) for screenshots.
 Automated play-tests read `window.render_game_to_text()` (a JSON view of
 the match) and step the loop with `window.advanceTime(ms)`.
 
