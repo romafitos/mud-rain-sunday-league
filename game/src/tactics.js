@@ -99,8 +99,7 @@ export function arrangeSetPlayDefence(players, team) {
 
 // Formation shapes the AI can switch between (attacking / balanced /
 // defensive). Each returns slot fractions for the 7 players.
-export const FORMATIONS = {
-  '2-2-2': [
+export const FORMATIONS = {  '2-2-2': [
     { x: 0.04, y: 0.50 }, { x: 0.24, y: 0.28 }, { x: 0.24, y: 0.72 },
     { x: 0.48, y: 0.32 }, { x: 0.48, y: 0.68 }, { x: 0.72, y: 0.30 }, { x: 0.72, y: 0.70 },
   ],
@@ -119,4 +118,29 @@ export function shapeForScore(goalDiff, minutesLeft) {
   if (goalDiff < 0 && minutesLeft < 2) return '1-3-2';
   if (goalDiff > 0 && minutesLeft < 2) return '3-2-1';
   return '2-2-2';
+}
+
+// One-line description of a set play for the commentary and the HUD.
+export function describeSetPlay(play) {
+  return `${play.name} — ${play.desc}`;
+}
+
+// Advice for the human, from the state of the match: when to push, when
+// to hold, when the weather says to keep the ball on the ground.
+export function formationAdvice(goalDiff, minutesLeft, rainState, staminaAvg) {
+  if (staminaAvg < 35) return 'Your team is spent — stop sprinting, keep the ball.';
+  if (rainState === 'storm') return 'Storm: keep passes short, the ball skids long.';
+  if (rainState === 'dry') return 'Dry pitch: now is the time for long balls.';
+  if (goalDiff < 0 && minutesLeft < 1.5) return 'Chasing the game — push up, risk the counter.';
+  if (goalDiff > 0 && minutesLeft < 1.5) return 'Ahead late — drop deep, protect the mud.';
+  if (minutesLeft < 1) return 'Final minute: every touch matters.';
+  return 'Shape is set. Play the weather, not just the opponent.';
+}
+
+// Count how many routines of each kind the game carries (backs the
+// title's "12 set plays" claim in code, not just in prose).
+export function setPlayCounts() {
+  const counts = { corner: 0, freekick: 0, throwin: 0, kickoff: 0 };
+  for (const p of SET_PLAYS) counts[p.kind] = (counts[p.kind] || 0) + 1;
+  return counts;
 }

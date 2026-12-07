@@ -9,13 +9,14 @@ import { createInput } from './input.js';
 import { createAudio } from './audio.js';
 import { createMatch, updateMatch, doPass, doShoot, doTackle, setMessage, setBanner, resolvePenalty, advancePenalty, startPenalties, endMatch, onGoalScored } from './match.js';
 import { drawGame } from './render.js';
-import { drawMenu, drawSelect, drawPause, drawFulltime, drawPenalties, drawCup, loseCauseText, randomTip } from './screens.js';
+import { drawMenu, drawSelect, drawPause, drawFulltime, drawPenalties, drawCup, drawHelp, loseCauseText, randomTip } from './screens.js';
 import { CLUBS, clubById, pickRival, cupDraw } from './data/teams.js';
 import { WEATHER_LINES } from './data/names.js';
 import { createRng } from './rng.js';
 import { choosePassTarget } from './teamAI.js';
 import { moveByInput, chargeShot } from './player.js';
 import { crowdGoal } from './crowd.js';
+import { createCommentary, commentaryUpdate } from './commentary.js';
 import { createWeather, makeForecast, updateRainDrops } from './weather.js';
 import { dist } from './physics.js';
 
@@ -55,6 +56,7 @@ const S = {
   tip: '',
   frozen: false,           // deterministic ?shot= states stop the sim
   shot: null,
+  help: false,
   charging: false,
   prevRain: null,
 };
@@ -100,6 +102,7 @@ function startMatch(homeId, awayId, seed) {
   const home = clubById(homeId);
   const away = clubById(awayId);
   createMatch(S, home, away, { seed: seed || (20261207 + Math.floor(Math.random() * 1000)) });
+  S.commentary = createCommentary(S.rng);
   S.forecast = S.weather.forecast;
   S.prevRain = S.weather.state;
   S.audio.startRain();
@@ -313,6 +316,8 @@ function updateHuman(dt) {
 function updateScreenInput() {
   const input = S.input;
   if (S.screen === 'menu') {
+    if (input.wasPressed('help')) { S.help = !S.help; S.audio.click(); return; }
+    if (S.help) return;
     if (input.wasPressed('down')) S.menuIndex = (S.menuIndex + 1) % S.menuItems.length;
     if (input.wasPressed('up')) S.menuIndex = (S.menuIndex - 1 + S.menuItems.length) % S.menuItems.length;
     if (input.wasPressed('confirm') || input.wasPressed('pass')) {
@@ -404,6 +409,7 @@ function frame(now) {
         updateHuman(DT);
         const prevScore = S.match.score[0] + S.match.score[1];
         updateMatch(S, DT);
+        if (S.commentary) commentaryUpdate(S, S.commentary, DT);
         if (S.match.score[0] + S.match.score[1] > prevScore) S.shake = 14;
         // Weather change announcement.
         if (S.weather && S.prevRain && S.weather.state !== S.prevRain) {
@@ -426,7 +432,7 @@ function frame(now) {
   }
 
   // Render.
-  if (S.screen === 'menu') drawMenu(ctx, S);
+  if (S.screen === 'menu') { drawMenu(ctx, S); if (S.help) drawHelp(ctx, S); }
   else if (S.screen === 'select') drawSelect(ctx, S);
   else if (S.screen === 'cup') drawCup(ctx, S);
   else if (S.screen === 'pause') { drawGame(ctx, S); drawPause(ctx, S); }

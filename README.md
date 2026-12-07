@@ -62,6 +62,7 @@ Every source file has one clear job, named for what it does:
 | `game/src/goalkeeper.js` | keeper positioning + diving |
 | `game/src/tactics.js` | formations + 12 set plays |
 | `game/src/match.js` | clock, goals, referee, penalties |
+| `game/src/commentary.js` | village commentator: score, weather, stamina lines |
 | `game/src/weather.js` | rain + mud model |
 | `game/src/crowd.js` | crowd, chants, confetti |
 | `game/src/pitch.js` | pitch markings + mud |

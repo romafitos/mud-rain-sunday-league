@@ -113,3 +113,32 @@ export function updateSplash(weather, dt) {
 export function rainTable(state) { return RAIN[state]; }
 export function rainLabel(state) { return RAIN[state].label; }
 export function rainStates() { return RAIN_ORDER.slice(); }
+
+// One-line tactical advice for a rain state, used by the commentator
+// when the weather turns mid-match.
+export function weatherAdvice(state) {
+  switch (state) {
+    case 'dry':
+      return 'The pitch is drying — long balls are on again.';
+    case 'drizzle':
+      return 'Light rain: grip is fine, but the ball runs a touch long.';
+    case 'downpour':
+      return 'Heavy rain: pass early, the wet ball skids farther.';
+    case 'storm':
+      return 'Storm: keep it short, aim wide, expect the unexpected.';
+    default:
+      return 'The weather is doing something. Watch the ball.';
+  }
+}
+
+// How much the ball will skid in this rain, 0 (dry grip) to 1 (ice rink).
+export function skidFactor(state) {
+  const f = RAIN[state].friction;
+  return Math.round((1 - f / RAIN.dry.friction) * 100) / 100;
+}
+
+// Is the pitch getting heavier? True once rain has soaked in.
+export function pitchIsHeavy(weather) {
+  const deep = weather.mud.filter((m) => m.depth > 0.8).length;
+  return deep >= Math.ceil(weather.mud.length / 2);
+}

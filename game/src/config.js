@@ -157,6 +157,7 @@ export const INPUT = {
     pass: ['Space'], shoot: ['KeyX'], sprint: ['ShiftLeft', 'ShiftRight'],
     tackle: ['KeyC'], pause: ['KeyP'], restart: ['KeyR'], mute: ['KeyM'],
     confirm: ['Enter'],
+    help: ['KeyH', 'Escape'],
   },
 };
 

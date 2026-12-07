@@ -23,7 +23,10 @@ export const FORMATION = [
 ];
 
 export function createPlayer(team, index, name, number) {
-  const slot = FORMATION[index];
+  // Starters use the formation slots; subs (index 7-9) take a bench
+  // slot until they come on, with a role of their own.
+  const SUB_ROLES = ['MF', 'FW', 'DF'];
+  const slot = FORMATION[index] || { role: SUB_ROLES[index - 7] || 'MF', x: 0.5, y: 0.5 };
   return {
     team, index, name, number,
     role: slot.role,

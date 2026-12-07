@@ -86,7 +86,7 @@ export function drawMenu(ctx, S) {
   ctx.font = '18px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillStyle = COLORS.textDim;
-  ctx.fillText('WASD move · SPACE pass · X shoot · SHIFT sprint · C slide · P pause · R restart', CANVAS_W / 2, 760);
+  ctx.fillText('WASD move · SPACE pass · X shoot · SHIFT sprint · C slide · P pause · R restart · H how to play', CANVAS_W / 2, 760);
   ctx.fillText(S.tip, CANVAS_W / 2, 792);
   ctx.fillText('8 village clubs · 4 rain states · 12 set plays · 3 stamina zones · penalties', CANVAS_W / 2, 824);
   ctx.restore();
@@ -190,6 +190,48 @@ function drawRatingBar(ctx, label, value, x, y) {  ctx.save();
   ctx.fillRect(x + 44, y - 6, (110 * value) / 100, 12);
   ctx.fillStyle = '#ffffff';
   ctx.fillText(String(value), x + 162, y);
+  ctx.restore();
+}
+
+// ---- How to play -------------------------------------------------------
+export function drawHelp(ctx, S) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+  panel(ctx, CANVAS_W / 2 - 340, 130, 680, 700);
+  title(ctx, 'HOW TO PLAY', CANVAS_W / 2, 190, 48);
+  const lines = [
+    ['MOVE', 'WASD or arrow keys. The highlighted player is yours.'],
+    ['PASS', 'SPACE passes to the best teammate — or click a teammate.'],
+    ['SHOOT', 'Hold X to charge, release to shoot. It curls.'],
+    ['SPRINT', 'SHIFT runs faster — but drains stamina, faster in mud.'],
+    ['TACKLE', 'C slides in. Miss, and you are out of the play.'],
+    ['PAUSE', 'P pauses. R restarts instantly. M mutes.'],
+    ['THE RAIN', 'Dry, drizzle, downpour, storm — each changes the ball.'],
+    ['THE MUD', 'Brown patches slow you and ruin first touches.'],
+    ['STAMINA', 'Fresh, blowing, spent. A spent team concedes late.'],
+    ['SET PLAYS', '12 named routines: corners, free kicks, throw-ins.'],
+    ['THE MATCH', '2×3-minute halves, golden goal, then penalties.'],
+    ['THE CUP', 'Win the 4-team Village Cup across 3 matches.'],
+  ];
+  ctx.save();
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  lines.forEach(([head, body], i) => {
+    const y = 240 + i * 44;
+    ctx.fillStyle = COLORS.accent;
+    ctx.font = 'bold 20px system-ui, sans-serif';
+    ctx.fillText(head, CANVAS_W / 2 - 300, y);
+    ctx.fillStyle = '#f2f5ea';
+    ctx.font = '18px system-ui, sans-serif';
+    ctx.fillText(body, CANVAS_W / 2 - 170, y);
+  });
+  ctx.restore();
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.font = '20px system-ui, sans-serif';
+  ctx.fillStyle = COLORS.textDim;
+  ctx.fillText('H or ESC — back to the menu', CANVAS_W / 2, 780);
   ctx.restore();
 }
 

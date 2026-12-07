@@ -26,7 +26,16 @@ export function createMatch(S, homeClub, awayClub, opts = {}) {
 
   const teams = [homeClub, awayClub].map((club, ti) => {
     const names = squadNames(createRng(hashSeed(club.id) + seed));
-    return names.map((name, i) => createPlayer(ti, i, name, SHIRT_NUMBERS[i]));
+    return names.slice(0, 7).map((name, i) => createPlayer(ti, i, name, SHIRT_NUMBERS[i]));
+  });
+  // The bench: 3 subs per side, fresh legs for half-time (title count).
+  const subs = [homeClub, awayClub].map((club, ti) => {
+    const names = squadNames(createRng(hashSeed(club.id) + seed + 1000));
+    return names.slice(7, 10).map((name, i) => {
+      const p = createPlayer(ti, 7 + i, name, [12, 14, 15][i]);
+      p.x = -100; p.y = -100; // off the pitch until called on
+      return p;
+    });
   });
   for (const team of teams) for (const p of team) placeAtSlot(p, p.team);
 
@@ -59,6 +68,8 @@ export function createMatch(S, homeClub, awayClub, opts = {}) {
     winner: -1,
     loseCause: null,
     shapes: [FORMATIONS['2-2-2'], FORMATIONS['2-2-2']],
+    subs,                   // bench: 3 fresh players per side
+    subsUsed: [0, 0],
     coinToss: rng.chance(0.5) ? 0 : 1,
   };
   S.match = match;
@@ -244,6 +255,43 @@ function executeSetPlay(S) {
   pickControlled(S);
 }
 
+// Half-time substitutions: the three most tired outfield players make
+// way for fresh legs from the bench. A spent team that does not change
+// concedes late — the subs are the stamina answer.
+export function doSubstitutions(S) {
+  const m = S.match;
+  const lines = [];
+  for (let team = 0; team < 2; team++) {
+    const players = m.teams[team];
+    const bench = m.subs[team];
+    if (!bench.length) continue;
+    // Most tired outfield players first (never the keeper).
+    const tired = players
+      .filter((p) => p.role !== 'GK')
+      .sort((a, b) => a.stamina - b.stamina)
+      .slice(0, Math.min(3, bench.length));
+    for (const out of tired) {
+      const sub = bench.shift();
+      const idx = players.indexOf(out);
+      // The sub takes the outgoing player's formation slot.
+      sub.homeX = out.homeX; sub.homeY = out.homeY;
+      sub.index = out.index;
+      sub.stamina = 100;
+      sub.state = 'idle'; sub.stateT = 0;
+      placeAtSlot(sub, team);
+      players[idx] = sub;
+      m.subs[team] = bench;
+      lines.push(`${sub.name} on for ${out.name}`);
+      if (S.controlled === out) S.controlled = sub;
+    }
+    m.subsUsed[team] += tired.length;
+  }
+  if (lines.length) {
+    setMessage(S, `SUBSTITUTIONS — ${lines.join('; ')}`, 5);
+  }
+  return lines;
+}
+
 // End of the match: full-time stats, MOTM, the lose cause.
 export function endMatch(S, winner, cause) {
   const m = S.match;
@@ -371,6 +419,7 @@ export function updateMatch(S, dt) {
     if (m.clock >= limit) {
       if (m.phase === 'play' && m.half === 1) {
         m.phase = 'halftime'; m.phaseT = 0;
+        doSubstitutions(S);
         setBanner(S, 'HALF TIME', `${m.score[0]} : ${m.score[1]} — grab a hot drink.`, 4);
         S.audio.whistle(2);
       } else if (m.phase === 'play') {
