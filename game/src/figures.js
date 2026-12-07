@@ -1,15 +1,7 @@
 // figures.js — the footballers. Each player is drawn as a small
-// three-quarter figure standing on their feet: shadow, boots, legs on a
-// run cycle, shorts, shirt in the club kit with a big back number,
-// swinging arms and a head with hair. Muddy players get brown socks.
-//
-// Drawing only: nothing here touches the simulation. The sim still sees
-// a disc of PLAYER.radius at (p.x, p.y); the figure is anchored so its
-// feet sit just below that point, so the art lines up with collisions.
 
 import { staminaZone } from './player.js';
 
-// Figure scale: 1 = about 46 px tall, roughly twice the r1 disc.
 export const FIGURE = {
   height: 46,
   shirtW: 22,
@@ -19,8 +11,6 @@ export const FIGURE = {
   outline: 'rgba(12, 18, 10, 0.85)',
 };
 
-// Skin and hair tones, picked per player from a stable hash of the
-// name so the same villager always looks the same.
 const SKINS = ['#f1c9a5', '#e0ac7e', '#c68a5a', '#9a6440', '#6e4428', '#f6d8bd'];
 const HAIRS = ['#2a1d14', '#4a3020', '#6b4a2b', '#c9a15b', '#1b1b1b', '#8a3b1e', '#d9d2c5'];
 
@@ -41,8 +31,6 @@ export function looks(p) {
   return p._looks;
 }
 
-// Keepers wear a clash-free jersey: lime unless the club already plays
-// in something green, then orange.
 export function keeperKit(club) {
   const g = parseInt(club.home.slice(3, 5), 16);
   const r = parseInt(club.home.slice(1, 3), 16);
@@ -63,8 +51,6 @@ function rr(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-// Draw one standing / running / celebrating footballer.
-// opts: { club, gk, controlled, muddy, scale }
 export function drawFigure(ctx, p, opts) {
   const club = opts.club;
   const sc = opts.scale || 1;
@@ -74,27 +60,24 @@ export function drawFigure(ctx, p, opts) {
   const phase = p.legPhase || 0;
   const swing = running ? Math.sin(phase) : 0;
   const bob = running ? Math.abs(Math.cos(phase)) * 2.2 : 0;
-  // Face left or right (three-quarter view): mirror the figure.
   const faceRight = Math.cos(p.facing) >= -0.05;
-  const shirt = opts.gk ? keeperKit(club) : club.home;
-  const shorts = opts.gk ? '#1f1f1f' : club.away;
-  const sock = opts.muddy ? '#6b4a2b' : club.trim;
-
+  const kit = opts.kit;
+  const shirt = kit ? kit[0] : opts.gk ? keeperKit(club) : club.home;
+  const shorts = kit ? kit[1] : opts.gk ? '#1f1f1f' : club.away;
+  const sock = opts.muddy ? '#6b4a2b' : kit ? kit[2] : club.trim;
+  const pose = opts.pose || '';
   ctx.save();
-  ctx.translate(p.x, p.y + 10);   // feet
+  ctx.translate(p.x, p.y + 10);
+  if (pose === 'sit') ctx.translate(0, 7);
   ctx.scale(sc * (faceRight ? 1 : -1), sc);
-
-  // Shadow on the grass.
   ctx.fillStyle = 'rgba(0,0,0,0.32)';
   ctx.beginPath(); ctx.ellipse(0, 1, 14, 5, 0, 0, Math.PI * 2); ctx.fill();
-
   ctx.translate(0, -bob);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-
-  // Legs: two strokes swinging opposite, socks + boots at the end.
   const hipY = -FIGURE.legLen - 2;
   for (const side of [-1, 1]) {
+    if (pose === 'sit') { ctx.strokeStyle = shorts; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(side * 3.5, hipY); ctx.lineTo(side * 3.5 + 9, hipY + 2); ctx.stroke(); continue; }
     const a = swing * 0.75 * side;
     const fx = Math.sin(a) * FIGURE.legLen + side * 3;
     const fy = hipY + Math.cos(a) * FIGURE.legLen;
@@ -106,26 +89,25 @@ export function drawFigure(ctx, p, opts) {
     ctx.beginPath(); ctx.moveTo(side * 3.5, hipY); ctx.lineTo(side * 3.5 + (fx - side * 3.5) * 0.5, hipY + (fy - hipY) * 0.5); ctx.stroke();
     ctx.strokeStyle = sock;
     ctx.beginPath(); ctx.moveTo(side * 3.5 + (fx - side * 3.5) * 0.5, hipY + (fy - hipY) * 0.5); ctx.lineTo(fx, fy); ctx.stroke();
-    // Boot.
     ctx.fillStyle = '#111';
     ctx.beginPath(); ctx.ellipse(fx + 2.5, fy + 0.5, 4.2, 2.4, 0, 0, Math.PI * 2); ctx.fill();
   }
-
-  // Shorts.
   ctx.fillStyle = shorts;
   ctx.strokeStyle = FIGURE.outline;
   ctx.lineWidth = 1.6;
   rr(ctx, -8, hipY - 6, 16, 8, 2.5); ctx.fill(); ctx.stroke();
-
-  // Shirt (torso) with trim collar, sleeves and a big number.
   const sy = hipY - 6 - FIGURE.shirtH;
-  // Arms swing opposite to legs; celebrating = both arms up.
-  const celebrate = p.state === 'celebrate';
+  const celebrate = p.state === 'celebrate' || pose === 'cheer';
+  let hand = null;
   for (const side of [-1, 1]) {
     const ax = side * (FIGURE.shirtW / 2 - 1);
     const ay = sy + 4;
     let hx, hy;
     if (celebrate) { hx = ax + side * 6; hy = ay - 15; }
+    else if (pose === 'despair') { hx = side * 4; hy = sy - 9; }
+    else if (pose === 'whistle' && side === 1) { hx = 4; hy = sy - 5; }
+    else if ((pose === 'point' || pose === 'whistle' || pose === 'flag' || pose === 'card') && side === -1) { hx = ax - 6; hy = ay - 16; hand = [hx, hy]; }
+    else if (pose === 'point' && side === 1) { hx = ax + 15; hy = ay - 4; }
     else { const a = -swing * 0.8 * side; hx = ax + Math.sin(a) * 11 + side * 2; hy = ay + Math.cos(a) * 11; }
     ctx.strokeStyle = FIGURE.outline; ctx.lineWidth = 6;
     ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(hx, hy); ctx.stroke();
@@ -138,17 +120,15 @@ export function drawFigure(ctx, p, opts) {
   ctx.strokeStyle = FIGURE.outline;
   ctx.lineWidth = 1.8;
   rr(ctx, -FIGURE.shirtW / 2, sy, FIGURE.shirtW, FIGURE.shirtH + 1, 4); ctx.fill(); ctx.stroke();
-  // Trim: collar + side stripe.
-  ctx.fillStyle = club.trim;
+  ctx.fillStyle = kit ? kit[2] : club.trim;
   ctx.fillRect(-FIGURE.shirtW / 2 + 1, sy + FIGURE.shirtH - 3, FIGURE.shirtW - 2, 2.5);
   ctx.beginPath(); ctx.arc(0, sy + 0.5, 4, 0, Math.PI); ctx.fill();
-  // Mud stains on the shirt when muddy.
   if (opts.muddy) {
     ctx.fillStyle = 'rgba(92, 60, 32, 0.75)';
     ctx.beginPath(); ctx.ellipse(-4, sy + 12, 4, 2.6, 0.4, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.ellipse(5, sy + 6, 2.5, 1.8, -0.3, 0, Math.PI * 2); ctx.fill();
   }
-  // Number (un-mirrored so it always reads).
+  if (!kit) {
   ctx.save();
   ctx.scale(faceRight ? 1 : -1, 1);
   ctx.font = 'bold 13px system-ui, sans-serif';
@@ -160,8 +140,12 @@ export function drawFigure(ctx, p, opts) {
   ctx.fillStyle = '#ffffff';
   ctx.fillText(String(p.number), 0, sy + FIGURE.shirtH / 2 + 0.5);
   ctx.restore();
-
-  // Head: skin, hair cap, a nose bump on the facing side, maybe a beard.
+  }
+  if (hand && pose !== 'whistle') {
+    ctx.fillStyle = pose === 'card' ? '#ffd400' : pose === 'flag' ? '#ff3b30' : 'rgba(0,0,0,0)';
+    if (pose === 'card') ctx.fillRect(hand[0] - 4, hand[1] - 10, 8, 11);
+    if (pose === 'flag') { ctx.fillRect(hand[0] - 1, hand[1] - 16, 12, 9); ctx.fillStyle = '#ffd400'; ctx.fillRect(hand[0] + 5, hand[1] - 16, 6, 9); }
+  }
   const hy = sy - FIGURE.headR + 1;
   ctx.fillStyle = L.skin;
   ctx.strokeStyle = FIGURE.outline;
@@ -177,19 +161,15 @@ export function drawFigure(ctx, p, opts) {
   }
   ctx.fillStyle = '#1a1a1a';
   ctx.beginPath(); ctx.arc(3.6, hy + 0.2, 1.1, 0, Math.PI * 2); ctx.fill();
-  // GK gloves.
   if (opts.gk) {
     ctx.fillStyle = '#f5f5f5';
     ctx.beginPath(); ctx.arc(FIGURE.shirtW / 2 + 2, sy + 15, 2.6, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
-
-  // Overlays drawn un-mirrored, in screen space.
-  drawStaminaPip(ctx, p, sc);
+  if (!kit) drawStaminaPip(ctx, p, sc);
   if (opts.controlled) drawControlMarker(ctx, p, sc);
 }
 
-// Slide tackle: the player low on the grass, boots first, spraying mud.
 export function drawSlide(ctx, p, club, sc = 1) {
   const L = looks(p);
   ctx.save();
@@ -199,14 +179,12 @@ export function drawSlide(ctx, p, club, sc = 1) {
   ctx.rotate(Math.cos(p.facing) >= 0 ? 0 : Math.PI);
   ctx.scale(sc, sc);
   ctx.lineCap = 'round';
-  // Leading leg + boot.
   ctx.strokeStyle = FIGURE.outline; ctx.lineWidth = 6.5;
   ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(22, 3); ctx.stroke();
   ctx.strokeStyle = club.trim; ctx.lineWidth = 4.5;
   ctx.beginPath(); ctx.moveTo(4, 0); ctx.lineTo(22, 3); ctx.stroke();
   ctx.fillStyle = '#111';
   ctx.beginPath(); ctx.ellipse(24, 3, 4.5, 2.6, 0, 0, Math.PI * 2); ctx.fill();
-  // Body lying back.
   ctx.fillStyle = club.home;
   ctx.strokeStyle = FIGURE.outline; ctx.lineWidth = 1.8;
   rr(ctx, -16, -8, 20, 12, 4); ctx.fill(); ctx.stroke();
@@ -219,7 +197,6 @@ export function drawSlide(ctx, p, club, sc = 1) {
   ctx.restore();
 }
 
-// Keeper dive: stretched full length, gloves out.
 export function drawDive(ctx, p, club, sc = 1) {
   const L = looks(p);
   ctx.save();
@@ -240,7 +217,6 @@ export function drawDive(ctx, p, club, sc = 1) {
   ctx.restore();
 }
 
-// Tired players get a small stamina pip above the head.
 function drawStaminaPip(ctx, p, sc) {
   const zone = staminaZone(p);
   if (zone.name === 'FRESH') return;
@@ -253,7 +229,6 @@ function drawStaminaPip(ctx, p, sc) {
   ctx.restore();
 }
 
-// The human's player: a yellow ground ring and an arrow over the head.
 function drawControlMarker(ctx, p, sc) {
   ctx.save();
   ctx.strokeStyle = '#ffd23f';

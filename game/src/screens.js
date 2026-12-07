@@ -1,10 +1,8 @@
 // screens.js — menu / club select / pause / full-time / penalties /
-// tournament bracket / game-over. Every screen is drawn on the same
-// canvas, with big flat-vector panels readable at 300 px.
 
 import { CANVAS_W, CANVAS_H, PITCH, COLORS } from './config.js';
 import { CLUBS, clubRating } from './data/teams.js';
-import { TIPS } from './data/names.js';
+import { TIPS, HELP_LINES } from './data/names.min.js';
 import { motmScore } from './player.js';
 import { drawFigure, drawDive } from './figures.js';
 
@@ -50,12 +48,10 @@ function button(ctx, x, y, w, h, label, active) {
   ctx.restore();
 }
 
-// ---- Main menu -------------------------------------------------------
 export function drawMenu(ctx, S) {
   ctx.save();
   ctx.fillStyle = '#1c2b1a';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-  // A strip of pitch at the bottom, rain streaks falling.
   ctx.fillStyle = '#2c6b2e';
   ctx.fillRect(0, 700, CANVAS_W, 324);
   ctx.strokeStyle = 'rgba(238,243,228,0.8)';
@@ -78,7 +74,6 @@ export function drawMenu(ctx, S) {
   ctx.fillStyle = '#f2f5ea';
   ctx.fillText('7-a-side village football · rain changes the ball · mud eats your stamina', CANVAS_W / 2, 360);
   ctx.restore();
-
   const items = S.menuItems;
   items.forEach((item, i) => {
     button(ctx, CANVAS_W / 2 - 220, 430 + i * 72, 440, 56, item.label, S.menuIndex === i);
@@ -93,7 +88,6 @@ export function drawMenu(ctx, S) {
   ctx.restore();
 }
 
-// ---- Club select -----------------------------------------------------
 export function drawSelect(ctx, S) {
   ctx.save();
   ctx.fillStyle = '#1c2b1a';
@@ -105,7 +99,6 @@ export function drawSelect(ctx, S) {
   ctx.fillStyle = COLORS.textDim;
   ctx.fillText('8 clubs · 2×3-minute halves · golden goal · then penalties', CANVAS_W / 2, 130);
   ctx.restore();
-
   const cols = 2, rows = 4;
   const cw = 440, ch = 150, gapX = 24, gapY = 18;
   const x0 = (CANVAS_W - (cols * cw + gapX)) / 2;
@@ -122,7 +115,6 @@ export function drawSelect(ctx, S) {
       ctx.beginPath(); ctx.roundRect(x - 3, y - 3, cw + 6, ch + 6, 16); ctx.stroke();
       ctx.restore();
     }
-    // Kit swatch.
     ctx.save();
     ctx.fillStyle = club.home;
     ctx.beginPath(); ctx.roundRect(x + 18, y + 18, 74, 74, 8); ctx.fill();
@@ -135,7 +127,6 @@ export function drawSelect(ctx, S) {
     ctx.textBaseline = 'middle';
     ctx.fillText(club.short, x + 55, y + 56);
     ctx.restore();
-    // Name, village, rating bars (name sized to fit, motto truncated).
     ctx.save();
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
@@ -152,8 +143,6 @@ export function drawSelect(ctx, S) {
     ctx.fillText('R' + clubRating(club), x + cw - 56, y + 34);
     ctx.restore();
   });
-
-  // Weather forecast for the match.
   const f = S.forecast;
   ctx.save();
   ctx.textAlign = 'center';
@@ -171,7 +160,6 @@ export function drawSelect(ctx, S) {
   ctx.restore();
 }
 
-// Truncate text with an ellipsis so it never overflows its panel.
 function fitText(ctx, text, maxWidth) {
   if (ctx.measureText(text).width <= maxWidth) return text;
   let t = text;
@@ -194,32 +182,18 @@ function drawRatingBar(ctx, label, value, x, y) {  ctx.save();
   ctx.restore();
 }
 
-// ---- How to play -------------------------------------------------------
 export function drawHelp(ctx, S) {
   ctx.save();
   ctx.fillStyle = 'rgba(0,0,0,0.6)';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
   panel(ctx, CANVAS_W / 2 - 340, 130, 680, 700);
   title(ctx, 'HOW TO PLAY', CANVAS_W / 2, 190, 48);
-  const lines = [
-    ['MOVE', 'WASD or arrow keys. The highlighted player is yours.'],
-    ['PASS', 'SPACE passes to the best teammate — or click a teammate.'],
-    ['SHOOT', 'Hold X to charge, release to shoot. It curls.'],
-    ['SPRINT', 'SHIFT runs faster — but drains stamina, faster in mud.'],
-    ['TACKLE', 'C slides in. Miss, and you are out of the play.'],
-    ['PAUSE', 'P pauses. R restarts instantly. M mutes.'],
-    ['THE RAIN', 'Dry, drizzle, downpour, storm — each changes the ball.'],
-    ['THE MUD', 'Brown patches slow you and ruin first touches.'],
-    ['STAMINA', 'Fresh, blowing, spent. A spent team concedes late.'],
-    ['SET PLAYS', '12 named routines: corners, free kicks, throw-ins.'],
-    ['THE MATCH', '2×3-minute halves, golden goal, then penalties.'],
-    ['THE CUP', 'Win the 4-team Village Cup across 3 matches.'],
-  ];
+  const lines = HELP_LINES;
   ctx.save();
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   lines.forEach(([head, body], i) => {
-    const y = 240 + i * 44;
+    const y = 236 + i * 38;
     ctx.fillStyle = COLORS.accent;
     ctx.font = 'bold 20px system-ui, sans-serif';
     ctx.fillText(head, CANVAS_W / 2 - 300, y);
@@ -236,7 +210,6 @@ export function drawHelp(ctx, S) {
   ctx.restore();
 }
 
-// ---- Pause -----------------------------------------------------------
 export function drawPause(ctx, S) {
   ctx.save();
   ctx.fillStyle = 'rgba(0,0,0,0.55)';
@@ -259,7 +232,6 @@ export function drawPause(ctx, S) {
   ctx.restore();
 }
 
-// ---- Full-time stats --------------------------------------------------
 export function drawFulltime(ctx, S) {
   const m = S.match;
   ctx.save();
@@ -276,8 +248,6 @@ export function drawFulltime(ctx, S) {
   ctx.fillStyle = COLORS.textDim;
   ctx.fillText(m.loseCause || '', CANVAS_W / 2, 205);
   ctx.restore();
-
-  // Stats table.
   panel(ctx, 112, 240, 800, 420);
   const rows = statRows(S);
   ctx.save();
@@ -295,8 +265,6 @@ export function drawFulltime(ctx, S) {
     drawStatRow(ctx, r, y);
   });
   ctx.restore();
-
-  // MOTM.
   if (m.motm) {
     ctx.save();
     ctx.textAlign = 'center';
@@ -319,8 +287,6 @@ export function drawFulltime(ctx, S) {
   drawFulltimeScene(ctx, m);
 }
 
-// Full-time tableau: a strip of soaked pitch under the stats, the
-// winners with arms up and caked in mud, the losers trudging off.
 function drawFulltimeScene(ctx, m) {
   const top = 830, h = 170;
   ctx.save();
@@ -336,7 +302,6 @@ function drawFulltimeScene(ctx, m) {
   ctx.strokeStyle = 'rgba(255,255,255,0.8)';
   ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(0, top + 8); ctx.lineTo(CANVAS_W, top + 8); ctx.stroke();
-  // Rain over the strip (fixed streaks: the still frame stays identical).
   ctx.strokeStyle = 'rgba(200,220,255,0.35)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
@@ -406,7 +371,6 @@ function drawStatRow(ctx, r, y) {
   ctx.restore();
 }
 
-// ---- Penalties --------------------------------------------------------
 export function drawPenalties(ctx, S) {
   const m = S.match;
   const pen = m.penalties;
@@ -423,8 +387,6 @@ export function drawPenalties(ctx, S) {
   ctx.fillStyle = COLORS.textDim;
   ctx.fillText(`Round ${Math.min(pen.round, 5)} of 5 · ${pen.turn === 0 ? m.homeClub.name : m.awayClub.name} to kick`, CANVAS_W / 2, 186);
   ctx.restore();
-
-  // The goal, drawn big: aim with ← →, power with hold, ENTER to shoot.
   const gx = CANVAS_W / 2 - 260, gy = 260, gw = 520, gh = 300;
   ctx.save();
   ctx.strokeStyle = '#ffffff';
@@ -432,15 +394,12 @@ export function drawPenalties(ctx, S) {
   ctx.strokeRect(gx, gy, gw, gh);
   ctx.fillStyle = '#2c6b2e';
   ctx.fillRect(gx, gy, gw, gh);
-  // Net mesh.
   ctx.strokeStyle = 'rgba(255,255,255,0.35)';
   ctx.lineWidth = 1;
   for (let i = 1; i < 8; i++) { ctx.beginPath(); ctx.moveTo(gx + (gw / 8) * i, gy); ctx.lineTo(gx + (gw / 8) * i, gy + gh); ctx.stroke(); }
   for (let i = 1; i < 5; i++) { ctx.beginPath(); ctx.moveTo(gx, gy + (gh / 5) * i); ctx.lineTo(gx + gw, gy + (gh / 5) * i); ctx.stroke(); }
-  // Keeper: stands centre, dives to the chosen side on the kick.
   const kx = CANVAS_W / 2 + (pen.state === 'result' ? pen.keeperSide * 170 : 0);
   const ky = gy + gh - 60;
-  // Keeper: a big figure in the goalmouth; on the kick he dives full length.
   const kTeam = pen.turn === 0 ? 1 : 0;
   const kClub = kTeam === 0 ? m.homeClub : m.awayClub;
   const keeper = m.teams[kTeam][0];
@@ -450,7 +409,6 @@ export function drawPenalties(ctx, S) {
     drawFigure(ctx, Object.assign({}, keeper, { x: kx, y: ky + 40, vx: 0, vy: 0, facing: 0, state: 'idle', stamina: 100 }),
       { club: kClub, gk: true, scale: 3.2 });
   }
-  // Aim marker.
   if (pen.state === 'aim') {
     const ax = CANVAS_W / 2 + pen.aim * 190;
     ctx.fillStyle = '#ffd23f';
@@ -459,13 +417,10 @@ export function drawPenalties(ctx, S) {
     ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(ax, gy + gh - 40, 16, 0, Math.PI * 2); ctx.stroke();
   }
-  // Result text.
   if (pen.state === 'result' && pen.result) {
     title(ctx, pen.result, CANVAS_W / 2, gy + 120, 64, pen.result === 'SCORED' ? '#7ee787' : '#e5484d');
   }
   ctx.restore();
-
-  // The taker, back to camera, standing over the ball on the spot.
   const tClub = pen.turn === 0 ? m.homeClub : m.awayClub;
   const taker = m.teams[pen.turn][5 + (pen.round % 2)] || m.teams[pen.turn][5];
   if (pen.state === 'aim') {
@@ -477,8 +432,6 @@ export function drawPenalties(ctx, S) {
     drawFigure(ctx, Object.assign({}, taker, { x: CANVAS_W / 2 - 150, y: 596, vx: 0, vy: 0, facing: 0, state: 'idle', stamina: 100 }),
       { club: tClub, muddy: true, scale: 2.0 });
   }
-
-  // Power bar.
   ctx.save();
   ctx.fillStyle = 'rgba(255,255,255,0.18)';
   ctx.fillRect(CANVAS_W / 2 - 200, 620, 400, 18);
@@ -490,8 +443,6 @@ export function drawPenalties(ctx, S) {
   ctx.fillText('POWER — hold X to charge, release to shoot', CANVAS_W / 2, 660);
   ctx.fillText('← → aim   ·   ENTER shoot   ·   rain makes the ball skid: aim wide in a storm', CANVAS_W / 2, 692);
   ctx.restore();
-
-  // Kick log.
   ctx.save();
   ctx.font = '17px system-ui, sans-serif';
   ctx.textAlign = 'center';
@@ -502,7 +453,6 @@ export function drawPenalties(ctx, S) {
   ctx.restore();
 }
 
-// ---- Tournament bracket ------------------------------------------------
 export function drawCup(ctx, S) {
   const cup = S.cup;
   if (!cup) return;
@@ -542,7 +492,6 @@ export function drawCup(ctx, S) {
   ctx.restore();
 }
 
-// ---- Game over (why you lost) ------------------------------------------
 export function loseCauseText(S) {
   const m = S.match;
   if (m.winner === 0) return 'You won the mud. The village sings tonight.';

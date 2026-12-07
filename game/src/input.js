@@ -1,20 +1,17 @@
 // input.js — keyboard + mouse, remap table, touch fallback.
-// One module owns all input so the game loop never touches DOM events.
 
 import { INPUT } from './config.js';
 
 export function createInput(canvas) {
   const keys = new Set();
-  const pressed = new Set(); // edge-triggered, consumed by the game loop
+  const pressed = new Set();
   const mouse = { x: 0, y: 0, clicked: false, down: false };
-
   function codeToAction(code) {
     for (const [action, codes] of Object.entries(INPUT.keys)) {
       if (codes.includes(code)) return action;
     }
     return null;
   }
-
   function onKeyDown(e) {
     const action = codeToAction(e.code);
     if (action) {
@@ -45,17 +42,13 @@ export function createInput(canvas) {
     mouse.clicked = true;
   }
   function onMouseUp() { mouse.down = false; }
-
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   canvas.addEventListener('mousemove', onMouseMove);
   canvas.addEventListener('mousedown', onMouseDown);
   window.addEventListener('mouseup', onMouseUp);
-
   return {
     keys, pressed, mouse,
-
-    // Movement vector from held keys, normalised.
     moveVector() {
       let x = 0, y = 0;
       if (keys.has('left')) x -= 1;
@@ -65,26 +58,18 @@ export function createInput(canvas) {
       if (x !== 0 && y !== 0) { x *= Math.SQRT1_2; y *= Math.SQRT1_2; }
       return { x, y };
     },
-
-    // Edge-triggered action: true once per key press, then cleared.
     wasPressed(action) {
       if (pressed.has(action)) { pressed.delete(action); return true; }
       return false;
     },
-
-    // Mouse click: true once per click, then cleared.
     wasClicked() {
       if (mouse.clicked) { mouse.clicked = false; return true; }
       return false;
     },
-
-    // Clear all edge state (call once per frame after the game reads it).
     endFrame() {
       pressed.clear();
       mouse.clicked = false;
     },
-
-    // Touch fallback: a tap on the canvas acts like a mouse click.
     enableTouch() {
       canvas.addEventListener('touchstart', (e) => {
         e.preventDefault();

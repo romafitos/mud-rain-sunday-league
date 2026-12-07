@@ -1,8 +1,4 @@
 // pitchfx.js — the wet pitch on top of the grass: mowing-stripe sheen,
-// puddles that mirror the floodless grey sky, boot prints left in the
-// mud, mud spray thrown up by sprints and slides, and a fine water spray
-// behind a wet ball. Visual only: a private hash drives the variation,
-// never the match RNG, so gameplay stays identical with or without it.
 
 import { PITCH } from './config.js';
 
@@ -13,7 +9,6 @@ export function createPitchFx() {
   return { prints: [], spray: [], drip: [], t: 0, seed: 1 };
 }
 
-// Tiny deterministic hash -> [0,1).
 function hrand(fx) {
   fx.seed = (Math.imul(fx.seed ^ (fx.seed >>> 15), 2246822507) + 0x6d2b79f5) >>> 0;
   return (fx.seed >>> 8) / 16777216;
@@ -23,21 +18,17 @@ function rainLevel(state) {
   return state === 'storm' ? 1 : state === 'downpour' ? 0.75 : state === 'drizzle' ? 0.35 : 0;
 }
 
-// Stripe sheen + puddles, drawn right after the grass and mud.
 export function drawWetSurface(ctx, weather, t = 0) {
   const wet = rainLevel(weather.state);
   const { x, y, w, h } = PITCH;
   ctx.save();
   ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
-  // Diagonal mowing cross-hatch: every other stripe a touch lighter
-  // across, so the pitch reads as cut grass, not a flat fill.
   const rows = 6;
   for (let i = 0; i < rows; i++) {
     if (i % 2) continue;
     ctx.fillStyle = 'rgba(255,255,255,0.035)';
     ctx.fillRect(x, y + (h / rows) * i, w, h / rows);
   }
-  // Wet sheen: soft light bands sliding across the turf.
   if (wet > 0) {
     const g = ctx.createLinearGradient(x, y, x + w * 0.6, y + h);
     g.addColorStop(0, `rgba(210,230,255,${0.10 * wet})`);
@@ -47,8 +38,6 @@ export function drawWetSurface(ctx, weather, t = 0) {
     ctx.fillStyle = g;
     ctx.fillRect(x, y, w, h);
   }
-  // Puddles in the mud: a grey sky reflection with a bright rim and
-  // ripple rings from the rain.
   if (wet > 0) {
     for (const m of weather.mud) {
       const pr = m.r * (0.32 + 0.25 * wet) * (0.6 + m.depth * 0.4);
@@ -61,7 +50,6 @@ export function drawWetSurface(ctx, weather, t = 0) {
       ctx.strokeStyle = 'rgba(255,255,255,0.55)';
       ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.ellipse(px, py, pr, pr * 0.5, 0, Math.PI * 1.05, Math.PI * 1.7); ctx.stroke();
-      // Ripples: phase from position so frozen shots stay deterministic.
       const ph = (t * 1.3 + (m.x * 0.013 + m.y * 0.007)) % 1;
       ctx.strokeStyle = `rgba(255,255,255,${0.45 * (1 - ph)})`;
       ctx.lineWidth = 1;
@@ -74,8 +62,6 @@ export function drawWetSurface(ctx, weather, t = 0) {
   ctx.restore();
 }
 
-// Each frame: drop boot prints where players run through mud, throw up
-// spray behind sprinters and sliders, a water mist behind a fast ball.
 export function updatePitchFx(fx, S, dt) {
   fx.t += dt;
   const m = S.match;
@@ -87,7 +73,6 @@ export function updatePitchFx(fx, S, dt) {
       const speed = Math.hypot(p.vx || 0, p.vy || 0);
       const muddy = inMudFx(weather, p.x, p.y);
       if (muddy) p._mudT = Math.min(30, (p._mudT || 0) + dt);
-      // A boot print every half stride.
       const stride = Math.floor((p.legPhase || 0) / Math.PI);
       if (muddy && speed > 30 && stride !== p._lastStride) {
         p._lastStride = stride;
@@ -100,7 +85,6 @@ export function updatePitchFx(fx, S, dt) {
         });
         if (fx.prints.length > MAX_PRINTS) fx.prints.shift();
       }
-      // Spray: sprinting or sliding through mud / standing water.
       const sliding = p.state === 'tackle';
       if ((muddy && speed > 150) || sliding) {
         const n = sliding ? 3 : 1;
@@ -117,7 +101,6 @@ export function updatePitchFx(fx, S, dt) {
       }
     }
   }
-  // Ball water mist in the wet.
   const b = S.ball;
   const bs = Math.hypot(b.vx || 0, b.vy || 0);
   if (wet > 0 && !b.owner && bs > 180 && (b.z || 0) < 6) {
@@ -133,7 +116,7 @@ export function updatePitchFx(fx, S, dt) {
     s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 420 * dt; s.life -= dt;
   }
   fx.spray = fx.spray.filter((s) => s.life > 0);
-  for (const pr of fx.prints) pr.life -= dt * (0.4 + wet * 0.8); // rain fills them in
+  for (const pr of fx.prints) pr.life -= dt * (0.4 + wet * 0.8);
   fx.prints = fx.prints.filter((pr) => pr.life > 0);
 }
 
@@ -147,7 +130,6 @@ function inMudFx(weather, x, y) {
 
 export function isMuddy(p) { return (p._mudT || 0) > 1.5; }
 
-// Boot prints under everything that moves.
 export function drawPrints(ctx, fx) {
   if (!fx.prints.length) return;
   ctx.save();
@@ -164,7 +146,6 @@ export function drawPrints(ctx, fx) {
   ctx.restore();
 }
 
-// Spray over the players.
 export function drawSpray(ctx, fx) {
   if (!fx.spray.length) return;
   ctx.save();
@@ -176,8 +157,6 @@ export function drawSpray(ctx, fx) {
   ctx.restore();
 }
 
-// Seed a frozen screenshot with prints and spray so the still image
-// shows what play looks like (deterministic: fixed positions).
 export function seedShotFx(fx, S, kind) {
   fx.seed = 99;
   const m = S.match;
@@ -188,7 +167,6 @@ export function seedShotFx(fx, S, kind) {
       const dx = p.x - mud.x, dy = p.y - mud.y;
       if (Math.hypot(dx, dy) < mud.r * 1.6) {
         p._mudT = 5;
-        // A stride of prints curving through the brown rim, not the puddle.
         for (let i = 0; i < 7; i++) {
           const a = Math.PI * 0.75 + i * 0.22;
           fx.prints.push({ x: mud.x + Math.cos(a) * mud.r * 0.78, y: mud.y + Math.sin(a) * mud.r * 0.45 + (i % 2 ? 3 : -3), a: a + Math.PI / 2, life: 6 });

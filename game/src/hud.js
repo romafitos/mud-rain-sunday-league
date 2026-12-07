@@ -1,5 +1,4 @@
 // hud.js — scoreboard, clock, stamina bars, weather indicator, stats
-// strip. The scoreboard sits top-centre, huge, readable at 300 px.
 
 import { PITCH, COLORS, CANVAS_W } from './config.js';
 import { clockText } from './match.js';
@@ -9,7 +8,6 @@ import { clubRating } from './data/teams.js';
 export function drawHUD(ctx, S) {
   const m = S.match;
   const cx = CANVAS_W / 2;
-  // Scoreboard board.
   ctx.save();
   ctx.fillStyle = COLORS.board;
   ctx.strokeStyle = COLORS.boardEdge;
@@ -17,28 +15,20 @@ export function drawHUD(ctx, S) {
   roundRect(ctx, cx - 250, 18, 500, 74, 10);
   ctx.fill();
   ctx.stroke();
-
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  // Club shorts.
   ctx.font = 'bold 30px system-ui, sans-serif';
   ctx.fillStyle = '#ffffff';
   ctx.fillText(m.homeClub.short, cx - 196, 52);
   ctx.fillText(m.awayClub.short, cx + 196, 52);
-  // Score, huge.
   ctx.font = 'bold 44px system-ui, sans-serif';
   ctx.fillStyle = COLORS.accent;
   ctx.fillText(`${m.score[0]}  :  ${m.score[1]}`, cx, 54);
-  // Clock under the score.
   ctx.font = 'bold 20px system-ui, sans-serif';
   ctx.fillStyle = COLORS.textDim;
   ctx.fillText(clockText(m), cx, 82);
-
-  // Kit swatches next to the shorts.
   drawKitSwatch(ctx, m.homeClub, cx - 238, 40);
   drawKitSwatch(ctx, m.awayClub, cx + 238, 40);
-
-  // Weather indicator (right of the board).
   const rain = S.weather.state.toUpperCase();
   ctx.font = 'bold 18px system-ui, sans-serif';
   ctx.fillStyle = rain === 'STORM' ? '#ff9f1c' : '#cfe3ff';
@@ -48,22 +38,14 @@ export function drawHUD(ctx, S) {
   ctx.font = '15px system-ui, sans-serif';
   const forecast = S.weather.forecast;
   if (forecast) ctx.fillText(`next: ${forecast.next.toUpperCase()}`, cx + 268, 64);
-
-  // Cup / mode label (left of the board).
   ctx.fillStyle = COLORS.textDim;
   ctx.font = 'bold 16px system-ui, sans-serif';
   ctx.textAlign = 'right';
   ctx.fillText(S.mode === 'cup' ? '🏆 VILLAGE CUP' : 'FRIENDLY', cx - 268, 40);
   ctx.font = '15px system-ui, sans-serif';
   ctx.fillText(`R${clubRating(m.homeClub)} v R${clubRating(m.awayClub)}`, cx - 268, 64);
-
-  // Stamina bar of the controlled player (bottom-left, always visible).
   if (S.controlled) drawStaminaBar(ctx, S.controlled, 48, 936, 300);
-
-  // Possession strip (bottom-centre).
   drawPossession(ctx, S, cx - 150, 936, 300);
-
-  // Shots strip (bottom-right).
   ctx.textAlign = 'right';
   ctx.fillStyle = COLORS.textDim;
   ctx.font = 'bold 17px system-ui, sans-serif';
@@ -107,7 +89,6 @@ function drawStaminaBar(ctx, p, x, y, w) {
   ctx.strokeStyle = 'rgba(255,255,255,0.5)';
   ctx.lineWidth = 1;
   ctx.strokeRect(x, y, w, 14);
-  // Zone ticks at 30 / 60.
   ctx.fillStyle = 'rgba(255,255,255,0.7)';
   ctx.fillRect(x + w * 0.3, y, 2, 14);
   ctx.fillRect(x + w * 0.6, y, 2, 14);

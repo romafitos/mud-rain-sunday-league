@@ -1,13 +1,10 @@
 // goalkeeper.js — keeper AI: line positioning, angle tracking, dive on
-// shot. The keeper reads the ball, not the shooter: in the wet the ball
-// skids, so the reaction is slower and the dive is shorter.
 
 import { PITCH, GOAL_H, KEEPER } from './config.js';
 import { predictLanding } from './ball.js';
 import { clamp } from './physics.js';
 
 export function keeperHome(keeper, ball, attackingRight) {
-  // Stand on the line, shifted toward the ball's angle.
   const goalX = attackingRight ? PITCH.x + PITCH.w : PITCH.x;
   const cy = PITCH.y + PITCH.h / 2;
   const t = clamp((ball.y - cy) / (PITCH.h / 2), -1, 1);
@@ -15,25 +12,18 @@ export function keeperHome(keeper, ball, attackingRight) {
   return { x: lineX, y: cy + t * (GOAL_H / 2 - 14) };
 }
 
-// One fixed step for a keeper. Returns 'save' when the keeper gets a
-// hand to a shot, 'concede' when a shot passes them, null otherwise.
 export function updateKeeper(keeper, ball, dt, rainState, rng) {
-  const attackingRight = keeper.team === 0; // home attacks right
+  const attackingRight = keeper.team === 0;
   const home = keeperHome(keeper, ball, attackingRight);
   const ballSpeed = Math.hypot(ball.vx, ball.vy);
   const shotIncoming = !ball.owner && ballSpeed > 380
     && ((attackingRight && ball.vx > 0) || (!attackingRight && ball.vx < 0));
-
   if (keeper.state === 'dive') {
-    // Diving: keep moving on the dive vector, arms out.
     keeper.x += keeper.vx * dt;
     keeper.y += keeper.vy * dt;
     return null;
   }
-
   if (shotIncoming) {
-    // React after a delay that grows in the wet, then dive at the
-    // predicted landing point.
     const reaction = rainState === 'dry' ? KEEPER.reactionDry : KEEPER.reactionWet;
     keeper.reactT = (keeper.reactT || 0) + dt;
     if (keeper.reactT >= reaction) {
@@ -54,9 +44,7 @@ export function updateKeeper(keeper, ball, dt, rainState, rng) {
     }
     return null;
   }
-
   keeper.reactT = 0;
-  // Shuffle along the line to track the ball's angle.
   const dx = home.x - keeper.x, dy = home.y - keeper.y;
   const d = Math.hypot(dx, dy);
   if (d > 3) {
@@ -72,8 +60,6 @@ export function updateKeeper(keeper, ball, dt, rainState, rng) {
   return null;
 }
 
-// Did the keeper smother the ball? Call after the ball moves: if the
-// loose ball is within the keeper's reach and slow, it is caught.
 export function keeperCatch(keeper, ball, rainState) {
   if (ball.owner) return false;
   const d = Math.hypot(ball.x - keeper.x, ball.y - keeper.y);
@@ -89,10 +75,3 @@ export function keeperCatch(keeper, ball, rainState) {
   return false;
 }
 
-// Penalty shootout keeper: pick a dive side, commit when the kick starts.
-export function penaltyKeeperDive(keeper, rng, difficulty) {
-  const side = rng.weighted([[-1, 1], [0, 0.6], [1, 1]]);
-  // Better keepers read the run-up: bias toward the true side.
-  const read = rng.chance(0.25 + difficulty * 0.3);
-  return { side, read };
-}

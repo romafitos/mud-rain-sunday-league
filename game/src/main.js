@@ -1,17 +1,14 @@
 // main.js — boot, fixed-timestep loop (60 Hz), screen state machine,
-// human input, save/load, deterministic ?shot= states for screenshots.
-//
-// Screens: menu | select | cup | match | pause | fulltime | penalties.
-// The match itself lives in match.js; this file wires input to it.
 
 import { CANVAS_W, CANVAS_H, DT, PITCH, SAVE_KEYS, RAIN } from './config.js';
 import { createInput } from './input.js';
 import { createAudio } from './audio.js';
 import { createMatch, updateMatch, doPass, doShoot, doTackle, setMessage, setBanner, resolvePenalty, advancePenalty, startPenalties, endMatch, onGoalScored } from './match.js';
 import { drawGame } from './render.js';
+import { screenToWorld } from './broadcast.js';
 import { drawMenu, drawSelect, drawPause, drawFulltime, drawPenalties, drawCup, drawHelp, loseCauseText, randomTip } from './screens.js';
 import { CLUBS, clubById, pickRival, cupDraw } from './data/teams.js';
-import { WEATHER_LINES } from './data/names.js';
+import { WEATHER_LINES } from './data/names.min.js';
 import { createRng } from './rng.js';
 import { choosePassTarget } from './teamAI.js';
 import { moveByInput, chargeShot } from './player.js';
@@ -22,7 +19,6 @@ import { dist } from './physics.js';
 import { createPitchFx, updatePitchFx, seedShotFx } from './pitchfx.js';
 import { createCamera, updateCamera, goalCam, lockGoalCam } from './camera.js';
 
-// Forecast shown on the select screen: what the weather may do.
 function previewForecast() {
   const w = createWeather(99 + S.selectIndex, 'downpour');
   return makeForecast(w, w.rng);
@@ -30,11 +26,11 @@ function previewForecast() {
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
+const hintEl = document.getElementById('hint');
 
-// ---- State ------------------------------------------------------------
 const S = {
   screen: 'menu',
-  mode: 'friendly',        // friendly | cup | penalties
+  mode: 'friendly',
   match: null,
   ball: null,
   weather: null,
@@ -56,13 +52,14 @@ const S = {
   cupLine: '',
   shake: 0,
   tip: '',
-  frozen: false,           // deterministic ?shot= states stop the sim
+  frozen: false,
+  view: 'broadcast',
   shot: null,
   help: false,
   charging: false,
   prevRain: null,
-  fx: createPitchFx(),      // boot prints, spray (visual only)
-  cam: createCamera(),      // wide view; GOAL CAM on goals
+  fx: createPitchFx(),
+  cam: createCamera(),
 };
 
 S.pass = (p, t, r) => doPass(S, p, t, r);
@@ -70,7 +67,6 @@ S.shoot = (p, power, r) => doShoot(S, p, power, r);
 S.tackle = (p, x, y) => doTackle(S, p, x, y);
 S.saveTournamentProgress = saveCup;
 
-// ---- Save / load (localStorage, try/catch fallback) --------------------
 function loadSettings() {
   try {
     const raw = localStorage.getItem(SAVE_KEYS.settings);
@@ -101,7 +97,6 @@ function clearCup() {
   try { localStorage.removeItem(SAVE_KEYS.tournament); } catch (e) { /* ignore */ }
 }
 
-// ---- Match start --------------------------------------------------------
 function startMatch(homeId, awayId, seed) {
   const home = clubById(homeId);
   const away = clubById(awayId);
@@ -158,7 +153,6 @@ function advanceCup() {
   const winnerClub = m.winner === 0 ? m.homeClub : m.awayClub;
   game.winner = winnerClub.name;
   if (cup.next === 0) {
-    // Final pairs the two semi winners: store winner as finalist 1.
     cup.finalists = cup.finalists || [];
     cup.finalists.push(winnerClub.id);
     cup.next = 1;
@@ -179,7 +173,6 @@ function advanceCup() {
   saveCup();
 }
 
-// ---- Deterministic ?shot= states (screenshots) --------------------------
 function setupShot(shot) {
   S.shot = shot;
   S.frozen = true;
@@ -189,20 +182,17 @@ function setupShot(shot) {
     S.forecast = { now: 'downpour', next: 'storm', then: 'drizzle' };
     return;
   }
-  // A match scene for kickoff / goal / fulltime.
   const home = CLUBS[0], away = CLUBS[3];
   createMatch(S, home, away, { seed: 777, rain: 'downpour' });
   S.screen = 'match';
   S.match.phase = 'play';
-  S.match.clock = 754; // 12:34, first half
+  S.match.clock = 754;
   S.audio.startRain();
   S.fx = createPitchFx();
   S.cam = createCamera();
-
-  if (shot === 'kickoff') {
-    // Attacking move in the downpour: ball mid-pass with a trail.
+  if (shot === 'kickoff' || shot === 'foul') {
     const m = S.match;
-    m.clock = 84; // 01:24, inside the 3-minute first half
+    m.clock = 84;
     const fwd = m.teams[0][5];
     fwd.x = PITCH.x + PITCH.w * 0.62; fwd.y = PITCH.y + PITCH.h * 0.42;
     const fwd2 = m.teams[0][6];
@@ -227,16 +217,27 @@ function setupShot(shot) {
     setBanner(S, '', '', 0);
     S.match.banner = null;
     seedShotFx(S.fx, S, 'kickoff');
+    const o = m.officials;
+    o.ref.x = S.ball.x - 80; o.ref.y = S.ball.y + 92; o.ref.vx = 60; o.ref.legPhase = 1.7; o.ref.facing = 0;
+    o.ar[0].x = S.ball.x + 40;
+    m.chain = 3;
+    fwd.x = S.ball.x + 26; fwd.y = S.ball.y - 64;
+    if (shot === 'foul') {
+      S.view = 'wide';
+      o.ref.vx = 0; o.ref.x = fwd.x - 40; o.ref.y = fwd.y + 30;
+      o.card = { name: chaser.name, t: 999 };
+      chaser.x = fwd.x - 30; chaser.y = fwd.y + 6;
+      S.crowd.waveT = 999; S.crowd.waveTeam = 0;
+      setBanner(S, 'FOUL!', `Late slide from behind — ${chaser.name}`, 999);
+    }
     return;
   }
-
   if (shot === 'goalcam') {
-    // GOAL CAM: the net bulging, the keeper beaten at full stretch, the
-    // scorer wheeling away in the rain. Camera frozen at full zoom.
+    S.view = 'wide';
     const m = S.match;
     m.score = [2, 1];
     m.stats.shots = [6, 4]; m.stats.onTarget = [4, 2];
-    m.clock = 151; // 02:31, second half
+    m.clock = 151;
     m.half = 2;
     const gx = PITCH.x + PITCH.w, gy = PITCH.y + PITCH.h / 2;
     const scorer = m.teams[0][5];
@@ -263,17 +264,14 @@ function setupShot(shot) {
     S.match.banner = null;
     return;
   }
-
   if (shot === 'goal') {
     const m = S.match;
     m.score = [1, 0];
-    // Stats must reconcile with the goal: it came from a shot on target,
-    // after ~90s of play (clock 01:30), so possession sums to 90s.
     m.stats.shots = [1, 0];
     m.stats.onTarget = [1, 0];
     m.stats.tackles = [1, 0];
     m.stats.possession = [55, 35];
-    m.clock = 1530 % 180; // 02:30 into the half
+    m.clock = 1530 % 180;
     const scorer = m.teams[0][5];
     scorer.goals = 1;
     scorer.x = PITCH.x + PITCH.w * 0.86; scorer.y = PITCH.y + PITCH.h * 0.4;
@@ -281,11 +279,10 @@ function setupShot(shot) {
     S.ball.x = PITCH.x + PITCH.w + 4; S.ball.y = PITCH.y + PITCH.h / 2 - 10;
     S.ball.owner = null; S.ball.vx = 0; S.ball.vy = 0;
     crowdGoal(S.crowd, 0);
-    S.crowd.waveT = 999; // frozen wave for the shot
+    S.crowd.waveT = 999;
     setBanner(S, 'GOAL!', `${scorer.name} — ${m.homeClub.short} 1 : 0 ${m.awayClub.short}`, 999);
     return;
   }
-
   if (shot === 'fulltime') {
     const m = S.match;
     m.score = [2, 1];
@@ -308,17 +305,16 @@ function setupShot(shot) {
   }
 }
 
-// ---- Human input during a match ------------------------------------------
 function humanPassTarget() {
   const m = S.match;
   const carrier = S.controlled;
   if (!carrier || S.ball.owner !== carrier) return null;
-  // Mouse click: pass to the teammate nearest the click.
   if (S.input.mouse.down) {
     let best = null, bestD = Infinity;
     for (const t of m.teams[0]) {
       if (t === carrier || t.role === 'GK') continue;
-      const d = dist(t.x, t.y, S.input.mouse.x, S.input.mouse.y);
+      const w = S.view === 'broadcast' ? screenToWorld(S, S.input.mouse.x, S.input.mouse.y) : S.input.mouse;
+      const d = dist(t.x, t.y, w.x, w.y);
       if (d < bestD) { bestD = d; best = t; }
     }
     if (best) return best;
@@ -332,22 +328,17 @@ function updateHuman(dt) {
   if (!m || (m.phase !== 'play' && m.phase !== 'extratime' && m.phase !== 'setplay')) return;
   const p = S.controlled;
   if (!p) return;
-
-  // Movement.
   const mv = input.moveVector();
   const sprinting = input.keys.has('sprint') && (mv.x !== 0 || mv.y !== 0);
   moveByInput(p, mv.x, mv.y, sprinting, dt, 1);
-
-  // Pass (Space) or click-to-pass.
   if (input.wasPressed('pass') || input.wasClicked()) {
     if (m.phase === 'setplay') {
-      m.setPlayT = 99; // play the set piece now
+      m.setPlayT = 99;
     } else {
       const target = humanPassTarget();
       if (target) S.pass(p, target, S.rng);
     }
   }
-  // Shoot: hold X to charge, release to fire.
   if (input.keys.has('shoot') && S.ball.owner === p) {
     S.charging = true;
     chargeShot(p, dt, true);
@@ -355,12 +346,11 @@ function updateHuman(dt) {
     S.charging = false;
     if (S.ball.owner === p) S.shoot(p, Math.max(0.3, p.shootCharge), S.rng);
   }
-  // Slide tackle.
   if (input.wasPressed('tackle')) {
     S.tackle(p, S.ball.x, S.ball.y);
   }
-  // Pause / restart / mute.
   if (input.wasPressed('pause')) { S.screen = 'pause'; S.audio.click(); }
+  if (input.wasPressed('view')) { S.view = S.view === 'broadcast' ? 'wide' : 'broadcast'; S.audio.click(); }
   if (input.wasPressed('restart')) { startMatch(m.homeClub.id, m.awayClub.id); }
   if (input.wasPressed('mute')) {
     S.settings.muted = S.audio.toggleMute();
@@ -368,7 +358,6 @@ function updateHuman(dt) {
   }
 }
 
-// ---- Screen input ---------------------------------------------------------
 function updateScreenInput() {
   const input = S.input;
   if (S.screen === 'menu') {
@@ -446,7 +435,6 @@ function updateScreenInput() {
   }
 }
 
-// ---- Main loop -------------------------------------------------------------
 let last = performance.now();
 let acc = 0;
 
@@ -454,12 +442,11 @@ function frame(now) {
   requestAnimationFrame(frame);
   let elapsed = (now - last) / 1000;
   last = now;
-  if (elapsed > 0.25) elapsed = 0.25; // tab was hidden: don't spiral
+  if (elapsed > 0.25) elapsed = 0.25;
   acc += elapsed;
   tick();
 }
 
-// Run every whole fixed step owed, then draw one frame.
 function tick() {
   while (acc >= DT) {
     acc -= DT;
@@ -477,15 +464,12 @@ function tick() {
         }
         updatePitchFx(S.fx, S, DT);
         updateCamera(S.cam, DT);
-        // Weather change announcement.
         if (S.weather && S.prevRain && S.weather.state !== S.prevRain) {
           setMessage(S, WEATHER_LINES[S.weather.state], 4);
           S.prevRain = S.weather.state;
         }
-        // Match ended: show the full-time screen.
         if (S.match.phase === 'fulltime' && S.screen === 'match') {
           if (S.mode === 'cup' && S.cup) {
-            // Cup progress is advanced from the full-time screen.
           }
           S.screen = 'fulltime';
           S.match.loseCause = loseCauseText(S);
@@ -496,8 +480,9 @@ function tick() {
     }
     S.input.endFrame();
   }
-
-  // Render.
+  const tvOn = S.view === 'broadcast' && S.screen === 'match' && S.match && S.match.phase !== 'penalties';
+  if (!tvOn && canvas.width !== CANVAS_W) { canvas.width = CANVAS_W; canvas.height = CANVAS_H; }
+  hintEl.style.display = tvOn ? 'none' : '';
   if (S.screen === 'menu') { drawMenu(ctx, S); if (S.help) drawHelp(ctx, S); }
   else if (S.screen === 'select') drawSelect(ctx, S);
   else if (S.screen === 'cup') drawCup(ctx, S);
@@ -509,18 +494,14 @@ function tick() {
   } else drawMenu(ctx, S);
 }
 
-// ---- Boot ------------------------------------------------------------------
 loadSettings();
 S.tip = randomTip(S.rng);
 S.input.enableTouch();
 const params = new URLSearchParams(location.search);
 const shot = params.get('shot');
 if (shot) setupShot(shot);
-// Debug / test handle (read-only from the outside; the game never reads it).
 window.__MUD = S;
 
-// Text view of the game for automated play-tests (develop-web-game loop).
-// Coordinates: canvas pixels, origin top-left, x right, y down.
 window.render_game_to_text = () => {
   const m = S.match;
   const out = { screen: S.screen, coords: 'canvas px, origin top-left, +x right, +y down' };
@@ -528,6 +509,8 @@ window.render_game_to_text = () => {
     out.phase = m.phase; out.half = m.half; out.clock = Math.round(m.clock);
     out.score = m.score.slice();
     out.rain = S.weather ? S.weather.state : null;
+    out.view = S.view;
+    out.officials = m.officials ? { ref: { x: Math.round(m.officials.ref.x), y: Math.round(m.officials.ref.y) }, fouls: m.stats.fouls.slice() } : null;
     out.camera = S.cam ? { mode: S.cam.mode, zoom: +S.cam.zoom.toFixed(2) } : null;
     out.ball = { x: Math.round(S.ball.x), y: Math.round(S.ball.y), z: Math.round(S.ball.z || 0),
       owner: S.ball.owner ? S.ball.owner.name : null };
@@ -541,8 +524,6 @@ window.render_game_to_text = () => {
   return JSON.stringify(out);
 };
 
-// Deterministic stepping for tests: advance N fixed 60 Hz steps and draw.
-// The normal rAF loop keeps running; this simply feeds it time.
 window.advanceTime = (ms) => {
   acc += Math.max(0, ms) / 1000;
   tick();

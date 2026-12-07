@@ -1,6 +1,4 @@
 // match.js — match flow: clock, halves, goals, halftime, full-time,
-// golden-goal extra time, penalties, referee (throw-ins, corners, goal
-// kicks), stats, MOTM. This is the referee and the scoreboard in one.
 
 import {
   PITCH, GOAL_H, HALF_SECONDS, EXTRA_SECONDS, PLAYER, RAIN, STAMINA,
@@ -13,9 +11,10 @@ import { createCrowd, crowdGoal, updateCrowd } from './crowd.js';
 import { updateKeeper, keeperCatch } from './goalkeeper.js';
 import { updateTeamAI, pickControlled } from './teamAI.js';
 import { chooseSetPlay, setPlaySetup, arrangeSetPlay, arrangeSetPlayDefence, shapeForScore, FORMATIONS } from './tactics.js';
-import { squadNames, SHIRT_NUMBERS, GOAL_LINES, SAVE_LINES, WEATHER_LINES, FULLTIME_LINES } from './data/names.js';
+import { squadNames, SHIRT_NUMBERS, GOAL_LINES, SAVE_LINES, WEATHER_LINES, FULLTIME_LINES } from './data/names.min.js';
 import { clubRating } from './data/teams.js';
 import { dist, clamp, kick } from './physics.js';
+import { createOfficials, updateOfficials, refSignal } from './officials.js';
 
 export function createMatch(S, homeClub, awayClub, opts = {}) {
   const seed = opts.seed || 20261207;
@@ -23,36 +22,33 @@ export function createMatch(S, homeClub, awayClub, opts = {}) {
   const weather = createWeather(seed + 7, opts.rain || 'downpour');
   makeForecast(weather, rng);
   const crowd = createCrowd(seed + 13);
-
   const teams = [homeClub, awayClub].map((club, ti) => {
     const names = squadNames(createRng(hashSeed(club.id) + seed));
     return names.slice(0, 7).map((name, i) => createPlayer(ti, i, name, SHIRT_NUMBERS[i]));
   });
-  // The bench: 3 subs per side, fresh legs for half-time (title count).
   const subs = [homeClub, awayClub].map((club, ti) => {
     const names = squadNames(createRng(hashSeed(club.id) + seed + 1000));
     return names.slice(7, 10).map((name, i) => {
       const p = createPlayer(ti, 7 + i, name, [12, 14, 15][i]);
-      p.x = -100; p.y = -100; // off the pitch until called on
+      p.x = -100; p.y = -100;
       return p;
     });
   });
   for (const team of teams) for (const p of team) placeAtSlot(p, p.team);
-
   const match = {
     homeClub, awayClub,
     clubRatings: [homeClub, awayClub].map((c) => ({
       attack: c.attack, defence: c.defence, stamina: c.stamina, keeper: c.keeper,
     })),
     teams,
-    phase: 'kickoff',        // kickoff | play | goal | halftime | fulltime | extratime | penalties | ended
+    phase: 'kickoff',
     phaseT: 0,
     half: 1,
-    clock: 0,                // seconds into the current half
+    clock: 0,
     addedTime: 0,
     score: [0, 0],
     kickoffTeam: 0,
-    setPlay: null,           // active set piece { play, team, spot, taker, target }
+    setPlay: null,
     setPlayT: 0,
     extraTime: false,
     goldenGoal: false,
@@ -62,17 +58,18 @@ export function createMatch(S, homeClub, awayClub, opts = {}) {
       tackles: [0, 0], possession: [0, 0], saves: [0, 0], fouls: [0, 0],
     },
     lastTouch: null,
-    banner: null,            // big centre text { text, sub, t }
-    message: null,           // commentary line { text, t }
+    banner: null,
+    message: null,
     motm: null,
     winner: -1,
     loseCause: null,
     shapes: [FORMATIONS['2-2-2'], FORMATIONS['2-2-2']],
-    subs,                   // bench: 3 fresh players per side
+    subs,
     subsUsed: [0, 0],
     coinToss: rng.chance(0.5) ? 0 : 1,
   };
   S.match = match;
+  createOfficials(match);
   S.ball = createBall();
   S.weather = weather;
   S.crowd = crowd;
@@ -91,20 +88,17 @@ export function setMessage(S, text, t = 3) {
   S.match.message = { text, t };
 }
 
-// Reset every player to their slot and the ball to the centre spot.
 export function resetForKickoff(S, team) {
   const m = S.match;
   for (const players of m.teams) for (const p of players) placeAtSlot(p, p.team);
   resetBall(S.ball, PITCH.x + PITCH.w / 2, PITCH.y + PITCH.h / 2);
-  S.ball.owner = m.teams[team][5]; // a forward takes the kick-off
+  S.ball.owner = m.teams[team][5];
   m.kickoffTeam = team;
   m.phase = 'kickoff';
   m.phaseT = 0;
   pickControlled(S);
 }
 
-// A pass: kick the ball toward a teammate with power, curl and loft.
-// Returns true when the pass was attempted.
 export function doPass(S, passer, target, rng) {
   const ball = S.ball;
   if (ball.owner !== passer) return false;
@@ -124,7 +118,6 @@ export function doPass(S, passer, target, rng) {
   return true;
 }
 
-// A shot: charged power + curl, the ball rises with an arc.
 export function doShoot(S, shooter, power, rng) {
   const ball = S.ball;
   if (ball.owner !== shooter) return false;
@@ -147,7 +140,6 @@ export function doShoot(S, shooter, power, rng) {
   return true;
 }
 
-// A slide tackle: burst at the ball, win it or foul the mud.
 export function doTackle(S, p, tx, ty) {
   const ok = startTackle(p, tx, ty);
   if (ok) {
@@ -159,7 +151,6 @@ export function doTackle(S, p, tx, ty) {
   return ok;
 }
 
-// Goal! Crowd wave, confetti, banner, stats, then a kick-off reset.
 export function onGoalScored(S, scoringTeam) {
   const m = S.match;
   m.score[scoringTeam] += 1;
@@ -169,7 +160,7 @@ export function onGoalScored(S, scoringTeam) {
     scorer.motm += 3;
   }
   const assist = scorer;
-  if (assist) assist.assists += 0; // assists tracked on the pass that led here
+  if (assist) assist.assists += 0;
   crowdGoal(S.crowd, scoringTeam);
   const club = scoringTeam === 0 ? m.homeClub : m.awayClub;
   setBanner(S, 'GOAL!', `${scorer ? scorer.name : club.name} — ${m.score[0]} : ${m.score[1]}`, 2.8);
@@ -178,13 +169,11 @@ export function onGoalScored(S, scoringTeam) {
   m.phase = 'goal';
   m.phaseT = 0;
   if (m.extraTime && m.goldenGoal) {
-    // Golden goal: the match ends right here.
     endMatch(S, scoringTeam, 'golden goal');
     return;
   }
 }
 
-// Out of bounds: throw-in, corner or goal kick, with a named routine.
 export function onOutOfBounds(S, side) {
   const m = S.match;
   const ball = S.ball;
@@ -196,12 +185,10 @@ export function onOutOfBounds(S, side) {
     const spot = { x: clamp(ball.x, PITCH.x + 30, PITCH.x + PITCH.w - 30), y: side === 'top' ? PITCH.y : PITCH.y + PITCH.h };
     startSetPlay(S, 'throwin', team, spot);
   } else {
-    // Crossed a goal line outside the mouth.
     const attackingRight = lastTeam === 0;
     const crossedRight = side === 'right';
     const wasAttacking = (attackingRight && crossedRight) || (!attackingRight && !crossedRight);
     if (wasAttacking) {
-      // Last touch by the attacker: goal kick for the defenders.
       const team = 1 - lastTeam;
       const spot = { x: team === 0 ? PITCH.x + 60 : PITCH.x + PITCH.w - 60, y: PITCH.y + PITCH.h / 2 };
       startSetPlay(S, 'goalkick', team, spot);
@@ -232,7 +219,6 @@ export function startSetPlay(S, kind, team, spot) {
   S.audio.whistle(1);
 }
 
-// Execute the set piece: the taker plays it to the routine's target.
 function executeSetPlay(S) {
   const m = S.match;
   const sp = m.setPlay;
@@ -255,9 +241,6 @@ function executeSetPlay(S) {
   pickControlled(S);
 }
 
-// Half-time substitutions: the three most tired outfield players make
-// way for fresh legs from the bench. A spent team that does not change
-// concedes late — the subs are the stamina answer.
 export function doSubstitutions(S) {
   const m = S.match;
   const lines = [];
@@ -265,7 +248,6 @@ export function doSubstitutions(S) {
     const players = m.teams[team];
     const bench = m.subs[team];
     if (!bench.length) continue;
-    // Most tired outfield players first (never the keeper).
     const tired = players
       .filter((p) => p.role !== 'GK')
       .sort((a, b) => a.stamina - b.stamina)
@@ -273,7 +255,6 @@ export function doSubstitutions(S) {
     for (const out of tired) {
       const sub = bench.shift();
       const idx = players.indexOf(out);
-      // The sub takes the outgoing player's formation slot.
       sub.homeX = out.homeX; sub.homeY = out.homeY;
       sub.index = out.index;
       sub.stamina = 100;
@@ -292,14 +273,12 @@ export function doSubstitutions(S) {
   return lines;
 }
 
-// End of the match: full-time stats, MOTM, the lose cause.
 export function endMatch(S, winner, cause) {
   const m = S.match;
   m.phase = 'fulltime';
   m.phaseT = 0;
   m.winner = winner;
   m.loseCause = cause || (winner === 0 ? 'You won the mud.' : 'Outplayed in the rain.');
-  // MOTM: best player on either side by the weighted table.
   let best = null, bestScore = -1;
   for (const team of m.teams) for (const p of team) {
     const s = motmScore(p, { goal: 3, assist: 2, tackle: 0.4, pass: 0.05, save: 1.2 });
@@ -311,33 +290,30 @@ export function endMatch(S, winner, cause) {
   S.saveTournamentProgress && S.saveTournamentProgress();
 }
 
-// Start the penalty shootout after a drawn match.
 export function startPenalties(S) {
   const m = S.match;
   m.phase = 'penalties';
   m.phaseT = 0;
   m.penalties = {
     round: 1, kicks: [0, 0], scored: [0, 0], taken: [0, 0],
-    turn: 0, state: 'aim', // aim | kick | result
+    turn: 0, state: 'aim',
     aim: 0, power: 0.6, keeperSide: 0, result: null, resultT: 0,
     log: [],
   };
   setBanner(S, 'PENALTIES', 'Five kicks each. Nerves of mud.', 3);
 }
 
-// One penalty kick resolves: aim side vs keeper dive side.
 export function resolvePenalty(S) {
   const m = S.match;
   const pen = m.penalties;
   const rng = S.rng;
   const keeperSkill = (pen.turn === 0 ? m.awayClub.keeper : m.homeClub.keeper) / 100;
-  // The keeper reads the run-up sometimes; otherwise guesses a side.
   const read = rng.chance(0.2 + keeperSkill * 0.35);
   const keeperSide = read ? pen.aim : rng.pick([-1, 0, 1]);
   pen.keeperSide = keeperSide;
   let scored = true;
   if (keeperSide === pen.aim && rng.chance(0.55 + keeperSkill * 0.25)) scored = false;
-  if (rng.chance(0.08)) scored = false; // skied it over the bar, rain on the ball
+  if (rng.chance(0.08)) scored = false;
   pen.result = scored ? 'SCORED' : (keeperSide === pen.aim ? 'SAVED!' : 'WIDE!');
   pen.resultT = 0;
   pen.scored[pen.turn] += scored ? 1 : 0;
@@ -347,13 +323,11 @@ export function resolvePenalty(S) {
   pen.state = 'result';
 }
 
-// Advance the shootout after a kick resolves.
 export function advancePenalty(S) {
   const m = S.match;
   const pen = m.penalties;
   const total = pen.taken[0] + pen.taken[1];
   const left = (5 - pen.taken[0]) + (5 - pen.taken[1]);
-  // Decided early? (one side cannot catch up)
   const diff = pen.scored[0] - pen.scored[1];
   const remaining0 = 5 - pen.taken[0], remaining1 = 5 - pen.taken[1];
   if ((diff > remaining1) || (-diff > remaining0)) return finishPenalties(S);
@@ -369,7 +343,7 @@ function finishPenalties(S) {
   const m = S.match;
   const pen = m.penalties;
   const winner = pen.scored[0] > pen.scored[1] ? 0 : pen.scored[0] < pen.scored[1] ? 1 : -1;
-  if (winner === -1) { // sudden death continues: reset to 1 kick each
+  if (winner === -1) {
     pen.taken = [0, 0]; pen.scored = [0, 0]; pen.turn = 0; pen.state = 'aim'; pen.result = null;
     setBanner(S, 'SUDDEN DEATH', 'Next goal wins it.', 2.5);
     return;
@@ -377,27 +351,25 @@ function finishPenalties(S) {
   endMatch(S, winner, `Penalties ${pen.scored[0]}–${pen.scored[1]}. ${winner === 0 ? 'Ice in your veins.' : 'The shootout slipped away in the rain.'}`);
 }
 
-// The per-frame match update: clock, ball, players, AI, keeper, weather.
 export function updateMatch(S, dt) {
   const m = S.match;
   const ball = S.ball;
   m.phaseT += dt;
   if (m.banner && m.banner.t > 0) m.banner.t -= dt;
   if (m.message && m.message.t > 0) m.message.t -= dt;
-
   updateWeather(S.weather, dt);
   updateRainDrops(S.weather, dt);
   updateSplash(S.weather, dt);
   updateCrowd(S.crowd, dt);
-
-  const weatherChange = null; // updateWeather already rolled; announce via message in main loop
+  updateOfficials(S, dt);
+  if (m.officials.card) m.officials.card.t -= dt;
+  const weatherChange = null;
   void weatherChange;
-
   if (m.phase === 'kickoff') {
     if (m.phaseT > 1.2) { m.phase = 'play'; m.phaseT = 0; }
   } else if (m.phase === 'goal') {
     if (m.phaseT > 2.6) {
-      if (m.extraTime && m.goldenGoal) return; // endMatch already ran
+      if (m.extraTime && m.goldenGoal) return;
       resetForKickoff(S, 1 - (ball.lastTouch ? ball.lastTouch.team : 0));
     }
   } else if (m.phase === 'halftime') {
@@ -408,12 +380,9 @@ export function updateMatch(S, dt) {
     }
   } else if (m.phase === 'setplay') {
     m.setPlayT += dt;
-    // Auto-play after a beat (or the human presses pass).
     if (m.setPlayT > 1.4) executeSetPlay(S);
   } else if (m.phase === 'penalties') {
-    // Penalties are driven by screens.js input; nothing ticks here.
   } else if (m.phase === 'play' || m.phase === 'extratime') {
-    // Clock.
     m.clock += dt;
     const limit = m.phase === 'extratime' ? EXTRA_SECONDS : HALF_SECONDS;
     if (m.clock >= limit) {
@@ -435,20 +404,13 @@ export function updateMatch(S, dt) {
         startPenalties(S);
       }
     }
-    // Possession clock.
     if (ball.owner) m.stats.possession[ball.owner.team] += dt;
-
-    // Shape shifts with the score late on.
     const minutesLeft = Math.max(0, (limit - m.clock) / 60);
     const diff0 = m.score[0] - m.score[1];
     m.shapes[0] = FORMATIONS[shapeForScore(diff0, minutesLeft)];
     m.shapes[1] = FORMATIONS[shapeForScore(-diff0, minutesLeft)];
   }
-
-  // During a set piece the players hold their arranged marks: no ball,
-  // trapping, keeper or AI movement until the piece is played.
   if (m.phase === 'play' || m.phase === 'extratime' || m.phase === 'goal') {
-    // Ball.
     const rain = RAIN[S.weather.state];
     updateBall(ball, {
       rain: S.weather.state,
@@ -456,16 +418,12 @@ export function updateMatch(S, dt) {
     }, dt, (side) => {
       if (m.phase === 'play' || m.phase === 'extratime') onGoalScored(S, side === 1 ? 0 : 1);
     });
-
-    // Out of bounds (touchline / goal line outside the mouth).
     if (ball.z === 0 && !ball.owner && (m.phase === 'play' || m.phase === 'extratime')) {
       if (ball.y < PITCH.y - 4) onOutOfBounds(S, 'top');
       else if (ball.y > PITCH.y + PITCH.h + 4) onOutOfBounds(S, 'bottom');
       else if (ball.x < PITCH.x - 4) onOutOfBounds(S, 'left');
       else if (ball.x > PITCH.x + PITCH.w + 4) onOutOfBounds(S, 'right');
     }
-
-    // Trapping: a loose ball near a player sticks if the first touch holds.
     if (!ball.owner && ball.z < 24) {
       for (const team of m.teams) {
         for (const p of team) {
@@ -479,12 +437,12 @@ export function updateMatch(S, dt) {
                 ball.lastTouch.passesOk += 1;
                 m.stats.passesOk[p.team] += 1;
               }
+              m.chain = ball.lastTouch && ball.lastTouch.team === p.team && ball.lastTouch !== p ? (m.chain || 0) + 1 : 0;
               ball.owner = p;
               ball.vx = 0; ball.vy = 0;
               if (p.team === 0) pickControlled(S);
               break;
             }
-            // A heavy touch: the ball bounces off the player.
             ball.vx += (ball.x - p.x) * 2;
             ball.vy += (ball.y - p.y) * 2;
           }
@@ -492,8 +450,6 @@ export function updateMatch(S, dt) {
         if (ball.owner) break;
       }
     }
-
-    // Tackle resolution: a sliding player near a loose ball wins it.
     for (const team of m.teams) {
       for (const p of team) {
         if (p.state !== 'tackle') continue;
@@ -504,6 +460,9 @@ export function updateMatch(S, dt) {
         } else if (ball.owner && ball.owner.team !== p.team
           && dist(p.x, p.y, ball.owner.x, ball.owner.y) < PLAYER.tackleRange) {
           const victim = ball.owner;
+          const fx = Math.cos(victim.facing), fy = Math.sin(victim.facing);
+          const behind = (victim.x - p.x) * fx + (victim.y - p.y) * fy > 6;
+          if (behind && p.stateT > 0.22 && m.clock > 8 && fx * p.vx + fy * p.vy > PLAYER.slideSpeed * 0.6) { awardFoul(S, p, victim); return; }
           ball.owner = p;
           ball.vx = 0; ball.vy = 0;
           victim.state = 'idle';
@@ -511,8 +470,6 @@ export function updateMatch(S, dt) {
         }
       }
     }
-
-    // Keeper.
     for (const team of m.teams) {
       const keeper = team[0];
       updateKeeper(keeper, ball, dt, S.weather.state, S.rng);
@@ -522,9 +479,6 @@ export function updateMatch(S, dt) {
         if (keeper.team === 0) pickControlled(S);
       }
     }
-
-    // Outfield players: bodies + stamina + AI (both teams; the human's
-    // controlled player is driven by input in main.js).
     for (const team of m.teams) {
       for (const p of team) {
         if (p.role === 'GK') continue;
@@ -534,15 +488,12 @@ export function updateMatch(S, dt) {
         updatePlayerBody(p, dt);
       }
     }
-    // AI decisions run on a slower tick.
     m.aiT = (m.aiT || 0) + dt;
     if (m.aiT > 0.25) {
       m.aiT = 0;
       updateTeamAI(S, 0, 0.25);
       updateTeamAI(S, 1, 0.25);
     }
-
-    // Player-player collisions (soft, cheap: 14 players).
     const all = [...m.teams[0], ...m.teams[1]];
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) {
@@ -561,7 +512,22 @@ export function updateMatch(S, dt) {
   }
 }
 
-// Clock text: "12:34" plus the half.
+export function awardFoul(S, p, victim) {
+  const m = S.match;
+  const team = victim.team, goalX = team === 0 ? PITCH.x + PITCH.w : PITCH.x;
+  const cy = PITCH.y + PITCH.h / 2;
+  const pen = Math.abs(victim.x - goalX) < 130 && Math.abs(victim.y - cy) < 150;
+  m.stats.fouls[p.team] += 1;
+  p.state = 'idle'; p.vx = 0; p.vy = 0;
+  p.yellows = (p.yellows || 0) + 1;
+  m.officials.card = { name: p.name, t: 2.6 };
+  const spot = pen ? { x: goalX + (team === 0 ? -92 : 92), y: cy } : { x: victim.x, y: victim.y };
+  startSetPlay(S, 'freekick', team, spot);
+  if (pen) { m.setPlay.shoot = true; m.setPlay.loft = false; m.setPlay.target = { x: goalX, y: cy + (S.rng.next() < 0.5 ? -40 : 40) }; }
+  setBanner(S, pen ? 'PENALTY!' : 'FOUL!', `Late slide from behind — ${p.name}`, 2.2);
+  refSignal(m, 'whistle', 1.4);
+}
+
 export function clockText(m) {
   const total = Math.floor(m.clock);
   const mm = String(Math.floor(total / 60)).padStart(2, '0');

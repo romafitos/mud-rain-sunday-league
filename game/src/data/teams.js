@@ -1,6 +1,4 @@
 // data/teams.js — the 8 fictional village clubs. Own names, own kits,
-// own ratings. No commercial club or player names anywhere in this game.
-// Ratings drive AI speed / pass accuracy / keeper reaction slightly.
 
 export const CLUBS = [
   {
@@ -65,17 +63,11 @@ export function clubById(id) {
   return CLUBS.find((c) => c.id === id) || CLUBS[0];
 }
 
-// Overall rating shown on the select screen (average of the four).
 export function clubRating(club) {
   return Math.round((club.attack + club.defence + club.stamina + club.keeper) / 4);
 }
 
-// A club's kit as two colours (shirt + shorts) for the pitch render.
-export function clubKit(club) {
-  return { shirt: club.home, shorts: club.away, trim: club.trim };
-}
 
-// Pick an opponent unlike the player's club (different village, close rating).
 export function pickRival(playerClub, rng) {
   const pool = CLUBS.filter((c) => c.id !== playerClub.id)
     .sort((a, b) => Math.abs(clubRating(a) - clubRating(playerClub))
@@ -83,7 +75,6 @@ export function pickRival(playerClub, rng) {
   return rng.pick(pool.slice(0, 3));
 }
 
-// The 4-team Village Cup draw: the player's club + 3 rivals, shuffled.
 export function cupDraw(playerClub, rng) {
   const rivals = rng.shuffle(CLUBS.filter((c) => c.id !== playerClub.id)).slice(0, 3);
   return rng.shuffle([playerClub, ...rivals]);

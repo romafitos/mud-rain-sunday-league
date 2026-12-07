@@ -1,6 +1,4 @@
 // crowd.js — crowd dots, wave / cheer on goal, chant text, confetti.
-// 40+ dots stand around the pitch (criterion 3: a crowd that reacts to
-// the ball crossing the line). On a goal they wave, jump and chant.
 
 import { CROWD, PITCH } from './config.js';
 import { createRng } from './rng.js';
@@ -19,7 +17,6 @@ const CHANTS = [
 export function createCrowd(seed) {
   const rng = createRng(seed);
   const dots = [];
-  // Two stands: above the pitch and below it, plus the ends.
   const bands = [
     { x0: PITCH.x - 10, x1: PITCH.x + PITCH.w + 10, y0: PITCH.y - 78, y1: PITCH.y - 18, rows: 3 },
     { x0: PITCH.x - 10, x1: PITCH.x + PITCH.w + 10, y0: PITCH.y + PITCH.h + 18, y1: PITCH.y + PITCH.h + 78, rows: 3 },
@@ -33,7 +30,7 @@ export function createCrowd(seed) {
     for (let k = 0; k < n; k++) {
       dots.push({
         x: rng.range(b.x0, b.x1),
-        y: rng.range(b.y0, b.y1),
+        y: b.y0 + Math.floor(rng.range(0, b.rows)) * (b.y1 - b.y0) / Math.max(1, b.rows - 1) + rng.range(-2, 2),
         baseY: 0,
         color: palette[i % palette.length],
         r: rng.range(4, 7),
@@ -45,7 +42,6 @@ export function createCrowd(seed) {
       i++;
     }
   }
-  // Fill up to the full count along the two main stands.
   while (dots.length < CROWD.count) {
     const below = dots.length % 2 === 0;
     const d = {
@@ -62,11 +58,12 @@ export function createCrowd(seed) {
     d.baseY = d.y;
     dots.push(d);
   }
+  const free = dots.filter((d) => !(d.y > PITCH.y - 60 && d.y < PITCH.y && d.x > PITCH.x + PITCH.w / 2 - 170 && d.x < PITCH.x + PITCH.w / 2 + 170));
   return {
-    dots,
-    waveT: 0,            // seconds of wave left
-    waveTeam: -1,        // which side's fans are waving
-    chant: null,         // current chant text
+    dots: free,
+    waveT: 0,
+    waveTeam: -1,
+    chant: null,
     chantT: 0,
     chantTimer: 8,
     confetti: [],
@@ -74,7 +71,6 @@ export function createCrowd(seed) {
   };
 }
 
-// A goal: the scoring side's fans wave and jump, confetti bursts, a chant.
 export function crowdGoal(crowd, team) {
   crowd.waveT = CROWD.waveDuration;
   crowd.waveTeam = team;
@@ -83,7 +79,6 @@ export function crowdGoal(crowd, team) {
   for (const d of crowd.dots) {
     if (d.team === team) d.jump = crowd.rng.range(0.4, 1);
   }
-  // Confetti over the pitch centre.
   const colors = ['#ffd23f', '#ff6b6b', '#4ecdc4', '#f7f7f7', '#ff9f1c'];
   for (let i = 0; i < 90; i++) {
     crowd.confetti.push({
@@ -116,7 +111,6 @@ export function updateCrowd(crowd, dt) {
   crowd.confetti = crowd.confetti.filter((c) => c.life > 0);
 }
 
-// Vertical bob for a dot: idle sway, bigger jump while waving.
 export function crowdBob(d, crowd) {
   const waving = crowd.waveT > 0 && d.team === crowd.waveTeam;
   const idle = Math.sin(d.phase) * 1.6;

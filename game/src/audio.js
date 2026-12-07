@@ -1,12 +1,10 @@
 // audio.js — synthesised SFX only (WebAudio, no audio files).
-// Kick thump, whistle, crowd roar, rain loop, slide swish, save thud.
 
 export function createAudio() {
   let ctx = null;
   let rainGain = null;
   let muted = false;
   let started = false;
-
   function ensure() {
     if (ctx) return ctx;
     try {
@@ -18,7 +16,6 @@ export function createAudio() {
     }
     return ctx;
   }
-
   function noiseBuffer(seconds = 1) {
     const ac = ensure();
     if (!ac) return null;
@@ -27,7 +24,6 @@ export function createAudio() {
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     return buf;
   }
-
   function blip(freq, dur, type, vol, slideTo) {
     const ac = ensure();
     if (!ac || muted) return;
@@ -43,7 +39,6 @@ export function createAudio() {
     osc.start(t);
     osc.stop(t + dur + 0.02);
   }
-
   function noiseBurst(dur, vol, filterFreq, type = 'lowpass') {
     const ac = ensure();
     if (!ac || muted) return;
@@ -62,49 +57,37 @@ export function createAudio() {
     src.start(t);
     src.stop(t + dur + 0.05);
   }
-
   return {
-    // Unlock on the first user gesture (browsers block audio before it).
     unlock() { ensure(); if (ctx && ctx.state === 'suspended') ctx.resume(); },
-
     get muted() { return muted; },
     toggleMute() {
       muted = !muted;
       if (rainGain) rainGain.gain.value = muted ? 0 : 0.05;
       return muted;
     },
-
     kick(power = 0.6) {
       blip(120, 0.12, 'sine', 0.5 * power + 0.2, 55);
       noiseBurst(0.06, 0.25 * power, 900);
     },
-
     whistle(times = 1) {
       for (let i = 0; i < times; i++) {
         setTimeout(() => blip(2350, 0.28, 'square', 0.12, 2100), i * 340);
       }
     },
-
     goal() {
-      // Crowd roar: filtered noise swell + a whistle.
       noiseBurst(1.8, 0.5, 700);
       noiseBurst(1.2, 0.35, 1400, 'bandpass');
       blip(523, 0.3, 'triangle', 0.15, 784);
       this.whistle(1);
     },
-
     save() {
       noiseBurst(0.5, 0.35, 500);
       blip(90, 0.2, 'sine', 0.4, 50);
     },
-
     slide() {
       noiseBurst(0.25, 0.2, 2400, 'highpass');
     },
-
     click() { blip(660, 0.06, 'triangle', 0.15); },
-
-    // Rain loop: looping filtered noise, gain follows the rain state.
     startRain() {
       const ac = ensure();
       if (!ac || rainGain) return;
@@ -121,7 +104,6 @@ export function createAudio() {
       src.connect(filter).connect(rainGain).connect(ac.destination);
       src.start();
     },
-
     setRainLevel(level) {
       if (rainGain && !muted) {
         rainGain.gain.setTargetAtTime(0.02 + level * 0.05, rainGain.context.currentTime, 0.4);

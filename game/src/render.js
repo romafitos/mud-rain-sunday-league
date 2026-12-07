@@ -1,5 +1,4 @@
 // render.js — camera, draw order, trails, particles, screen shake on
-// goal. One function draws the whole match; screens.js draws the menus.
 
 import { PITCH, GOAL_H, GOAL_W, COLORS, CANVAS_W, CANVAS_H } from './config.js';
 import { drawPitch, drawRuleStrip } from './pitch.js';
@@ -9,47 +8,60 @@ import { drawHUD } from './hud.js';
 import { drawFigure, drawSlide, drawDive } from './figures.js';
 import { drawWetSurface, drawPrints, drawSpray, isMuddy } from './pitchfx.js';
 import { beginCamera, endCamera, drawCamOverlay } from './camera.js';
+import { drawStands, drawCornerFlags } from './stadium.js';
+import { drawBenches, officialItems, drawCardBanner } from './officials.js';
+import { drawBroadcast } from './broadcast.js';
 
 export function drawGame(ctx, S) {
+  if (S.view === 'broadcast' && S.screen !== 'fulltime') return drawBroadcast(ctx, S);
   ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
-  // Sky / surrounds: dark village green, a fence line at the top.
   ctx.fillStyle = COLORS.sky;
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
   drawFence(ctx);
-
-  // Screen shake on a goal (decays fast).
   ctx.save();
   if (S.shake > 0) {
     ctx.translate((S.rng.next() - 0.5) * S.shake, (S.rng.next() - 0.5) * S.shake);
     S.shake *= 0.88;
     if (S.shake < 0.4) S.shake = 0;
   }
-
   const cam = S.cam;
   if (cam) beginCamera(ctx, cam);
-  drawCrowd(ctx, S);
-  drawPitch(ctx, S.weather, S.weather.state);
-  drawWetSurface(ctx, S.weather, S.fx ? S.fx.t : 0);
-  if (S.fx) drawPrints(ctx, S.fx);
-  drawBallTrail(ctx, S.ball);
-  drawPlayersAndBall(ctx, S);
-  if (S.fx) drawSpray(ctx, S.fx);
-  drawSplashes(ctx, S.weather);
+  drawWorld(ctx, S);
   if (cam) endCamera(ctx);
   drawRain(ctx, S.weather);
   drawConfetti(ctx, S.crowd);
   ctx.restore();
   if (cam) drawCamOverlay(ctx, cam, cam.label || '');
-
-  // During GOAL CAM the letterbox carries the score; the HUD steps aside.
   const goalCamOn = cam && cam.k > 0.5;
   if (!goalCamOn) {
     drawHUD(ctx, S);
     drawRuleStrip(ctx, 'MUD SLOWS YOU  ·  RAIN SKIDS THE BALL  ·  STAMINA WINS LATE');
   }
+  drawOverlays(ctx, S);
+}
+
+export function drawOverlays(ctx, S) {
   drawBanner(ctx, S);
   drawMessage(ctx, S);
+  drawCardBanner(ctx, S.match);
 }
+
+export function drawWorld(ctx, S, extra) {
+  drawStands(ctx);
+  drawCrowd(ctx, S);
+  drawBenches(ctx, S);
+  drawPitch(ctx, S.weather, S.weather.state);
+  drawWetSurface(ctx, S.weather, S.fx ? S.fx.t : 0);
+  if (S.fx) drawPrints(ctx, S.fx);
+  if (extra) extra(ctx, S);
+  drawBallTrail(ctx, S.ball);
+  drawCornerFlags(ctx, S);
+  drawPlayersAndBall(ctx, S);
+  if (S.fx) drawSpray(ctx, S.fx);
+  drawSplashes(ctx, S.weather);
+}
+
+export { drawRain, drawConfetti };
 
 function drawFence(ctx) {
   ctx.save();
@@ -65,7 +77,6 @@ function drawFence(ctx) {
     ctx.beginPath(); ctx.moveTo(x, 100); ctx.lineTo(x, 118); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(x, 906); ctx.lineTo(x, 924); ctx.stroke();
   }
-  // A couple of village rooftops peeking over the fence.
   ctx.fillStyle = '#24361f';
   ctx.beginPath();
   ctx.moveTo(60, 100); ctx.lineTo(110, 62); ctx.lineTo(160, 100); ctx.closePath(); ctx.fill();
@@ -76,6 +87,7 @@ function drawFence(ctx) {
 
 function drawCrowd(ctx, S) {
   const crowd = S.crowd;
+  const wet = S.weather.state !== 'dry';
   for (const d of crowd.dots) {
     const bob = crowdBob(d, crowd);
     const waving = crowd.waveT > 0 && d.team === crowd.waveTeam;
@@ -85,14 +97,16 @@ function drawCrowd(ctx, S) {
     ctx.beginPath();
     ctx.arc(d.x, d.baseY + bob, d.r + (waving ? 2 : 0), 0, Math.PI * 2);
     ctx.fill();
-    // Head.
     ctx.fillStyle = '#e8c39e';
     ctx.beginPath();
     ctx.arc(d.x, d.baseY + bob - d.r - 3, 3.4, 0, Math.PI * 2);
     ctx.fill();
+    if (wet && (d.phase * 10 | 0) % 9 === 0) {
+      ctx.fillStyle = d.team ? '#2f6fb5' : '#c0392b';
+      ctx.beginPath(); ctx.arc(d.x, d.baseY + bob - d.r - 7, 11, Math.PI, 0); ctx.fill();
+    }
     ctx.restore();
   }
-  // Chant text above the far stand.
   if (crowd.chant && crowd.chantT > 0) {
     ctx.save();
     ctx.globalAlpha = Math.min(1, crowd.chantT);
@@ -120,16 +134,16 @@ function drawBallTrail(ctx, ball) {
   }
 }
 
-// Players and the ball, depth-sorted by feet position so a figure
-// nearer the camera (lower on screen) overlaps the one behind it.
 function drawPlayersAndBall(ctx, S) {
   const m = S.match;
   const items = [];
   for (const p of [...m.teams[0], ...m.teams[1]]) items.push({ y: p.y, p });
   items.push({ y: S.ball.y + 2, ball: true });
+  for (const o of officialItems(S)) items.push(o);
   items.sort((a, b) => a.y - b.y);
   for (const it of items) {
     if (it.ball) { drawBall(ctx, S.ball); continue; }
+    if (it.draw) { it.draw(ctx); continue; }
     const p = it.p;
     const club = p.team === 0 ? m.homeClub : m.awayClub;
     if (p.state === 'tackle') { drawSlide(ctx, p, club); continue; }
@@ -144,17 +158,13 @@ function drawPlayersAndBall(ctx, S) {
 }
 
 function drawBall(ctx, ball) {
-  // Shadow on the grass (shrinks as the ball rises).
   const ss = shadowScale(ball);
   ctx.save();
   ctx.fillStyle = 'rgba(0,0,0,0.32)';
   ctx.beginPath();
   ctx.ellipse(ball.x, ball.y + 7, 13 * ss, 5 * ss, 0, 0, Math.PI * 2);
   ctx.fill();
-
   const bx = ball.x, by = ball.y - ball.z;
-  // Ball drawn ~1.5x the physics radius so it reads at thumbnail size:
-  // white leather, dark outline, rotating pentagon patches.
   const R = ball.radius * 1.5;
   ctx.fillStyle = '#ffffff';
   ctx.beginPath(); ctx.arc(bx, by, R, 0, Math.PI * 2); ctx.fill();
@@ -177,13 +187,11 @@ function drawBall(ctx, ball) {
     ctx.closePath(); ctx.fill();
   }
   ctx.restore();
-  // Mud smudge when the pitch is heavy + light highlight.
   ctx.fillStyle = 'rgba(255,255,255,0.55)';
   ctx.beginPath(); ctx.arc(bx - R * 0.35, by - R * 0.4, R * 0.28, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = '#111111';
   ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(bx, by, R, 0, Math.PI * 2); ctx.stroke();
-  // Wet-ball sheen.
   if (ball.skidding) {
     ctx.strokeStyle = 'rgba(255,255,255,0.7)';
     ctx.lineWidth = 2;

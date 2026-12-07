@@ -1,17 +1,13 @@
 // camera.js — the match camera. Normally the whole pitch is on screen
-// (the game is readable at a glance). When a goal goes in, GOAL CAM
-// eases in on the goal mouth for a slow, close look at the net, the
-// scorer and the beaten keeper, then eases back out for the restart.
-// Visual only: the camera never feeds the simulation or input.
 
 import { CANVAS_W, CANVAS_H, PITCH } from './config.js';
 
 export const CAM = {
-  goalZoom: 2.05,      // how close GOAL CAM gets
-  easeIn: 0.45,        // seconds to zoom in
-  hold: 1.55,          // seconds held close
-  easeOut: 0.5,        // seconds back out
-  bar: 74,             // letterbox bar height at full zoom
+  goalZoom: 2.05,
+  easeIn: 0.45,
+  hold: 1.55,
+  easeOut: 0.5,
+  bar: 74,
 };
 
 export function createCamera() {
@@ -21,7 +17,6 @@ export function createCamera() {
 function easeInOut(x) { return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; }
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
-// Start GOAL CAM on the goal mouth the ball went into.
 export function goalCam(cam, ball) {
   cam.mode = 'goal';
   cam.t = 0;
@@ -53,17 +48,14 @@ function applyK(cam) {
   cam.cy = CANVAS_H / 2 + (cam.fy - CANVAS_H / 2) * k;
 }
 
-// Freeze the camera fully zoomed (deterministic screenshot state).
 export function lockGoalCam(cam, fx, fy) {
   cam.mode = 'goal'; cam.k = 1; cam.fx = fx; cam.fy = fy; cam.locked = true;
   applyK(cam);
 }
 
-// Wrap world drawing in the camera transform.
 export function beginCamera(ctx, cam) {
   ctx.save();
   if (cam.zoom === 1) return;
-  // Keep the zoomed view inside the canvas.
   const half = CANVAS_W / 2 / cam.zoom;
   const cx = clamp(cam.cx, half, CANVAS_W - half);
   const halfH = CANVAS_H / 2 / cam.zoom;
@@ -75,8 +67,6 @@ export function beginCamera(ctx, cam) {
 
 export function endCamera(ctx) { ctx.restore(); }
 
-// Letterbox bars while zoomed: a red REC dot and GOAL CAM tag on the
-// top bar, the scoreline and scorer large on the bottom bar.
 export function drawCamOverlay(ctx, cam, label) {
   if (cam.k <= 0.02) return;
   const h = CAM.bar * cam.k;
