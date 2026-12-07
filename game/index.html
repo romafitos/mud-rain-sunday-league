@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MUD &amp; RAIN SUNDAY LEAGUE — weather changes the ball</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #1c2b1a; height: 100%; }
+  body { display: flex; align-items: center; justify-content: center; }
+  #wrap { position: relative; width: 1024px; height: 1024px; }
+  canvas { display: block; width: 1024px; height: 1024px; background: #2e6b34;
+           image-rendering: auto; }
+  #hint { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center;
+          font: 13px/1.4 system-ui, sans-serif; color: #dfe8d2; opacity: .85;
+          pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="1024" height="1024"></canvas>
+  <div id="hint">WASD / arrows move &middot; SPACE pass &middot; X shoot &middot; SHIFT sprint &middot; C slide tackle &middot; mouse click pass / aim &middot; P pause &middot; R restart &middot; M mute</div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

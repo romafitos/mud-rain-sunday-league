@@ -1,0 +1,81 @@
+# MUD & RAIN SUNDAY LEAGUE
+
+[![make.fun](https://make.fun/badge/best-soccer-game-20261207-1600.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
+[![rank](https://make.fun/badge/best-soccer-game-20261207-1600/romafitos/mud-rain-sunday-league/rank.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
+[![reward](https://make.fun/badge/best-soccer-game-20261207-1600/romafitos/mud-rain-sunday-league/reward.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
+
+**Weather changes the ball — 7-a-side, 8 village clubs, 4 rain states, 12 set plays, 3 stamina zones, penalties.**
+
+A village Sunday-league football game where the weather is the opponent.
+Rain changes how the ball behaves: a wet ball skids farther and grips less.
+Mud patches slow your players down and ruin their first touch. Stamina is
+the resource that decides late goals — sprint in the mud and you will be
+spent by the second half.
+
+## How to play
+
+Open `game/index.html` in a desktop browser. No build step, no network,
+no files besides the ones in `game/`.
+
+- **WASD / arrows** — move the highlighted player
+- **SPACE** — pass (click a teammate to pass to them)
+- **X** — hold to charge a shot, release to shoot (with curl)
+- **SHIFT** — sprint (drains stamina, faster in mud)
+- **C** — slide tackle
+- **P** — pause · **R** — instant restart · **M** — mute
+
+## What is in the game
+
+- A full match: kick-off, goals and resets, half-time, full-time,
+  golden-goal extra time, and a penalty shootout when it is still level.
+- 7v7 plus 3 subs per side, across 8 invented village clubs, each with
+  its own kit, ratings and motto. No real club or player names anywhere.
+- 4 rain states (dry, drizzle, downpour, storm) that can change
+  mid-match, each with its own friction and grip table, plus mud patches
+  that grow as it rains.
+- 12 named set plays: corners, free kicks, throw-ins and kick-offs,
+  each with its own routine.
+- 3 stamina zones (fresh, blowing, spent) with a visible bar; sprinting
+  and mud drain it, standing still recovers it.
+- A tournament mode: the 4-team Village Cup (two semi-finals and a final),
+  with progress saved between sessions.
+- 40+ crowd dots that wave, jump and chant when a goal goes in, plus
+  confetti, a match-stats screen (possession, shots, pass accuracy,
+  tackles) and a man of the match.
+- Synthesised sound only (WebAudio): kick thump, whistle, crowd roar,
+  rain loop. No audio files. A storm sounds different from a drizzle —
+  the rain loop follows the weather.
+
+## Structure
+
+Every source file has one clear job, named for what it does:
+
+| File | Job |
+|---|---|
+| `game/src/config.js` | every feel number in one place |
+| `game/src/rng.js` | seeded RNG, the only randomness source |
+| `game/src/input.js` | keyboard + mouse |
+| `game/src/physics.js` | disc physics, collisions, curl |
+| `game/src/ball.js` | ball roll, skid, arc, shadow |
+| `game/src/player.js` | player state machine + stamina |
+| `game/src/teamAI.js` | pressing, shape, pass choice |
+| `game/src/goalkeeper.js` | keeper positioning + diving |
+| `game/src/tactics.js` | formations + 12 set plays |
+| `game/src/match.js` | clock, goals, referee, penalties |
+| `game/src/weather.js` | rain + mud model |
+| `game/src/crowd.js` | crowd, chants, confetti |
+| `game/src/pitch.js` | pitch markings + mud |
+| `game/src/render.js` | camera, trails, screen shake |
+| `game/src/audio.js` | synthesised sound |
+| `game/src/hud.js` | scoreboard, clock, stamina bars |
+| `game/src/screens.js` | menu, select, pause, full-time |
+| `game/src/data/teams.js` | the 8 village clubs |
+| `game/src/data/names.js` | invented names, chants, lines |
+| `game/src/main.js` | boot + 60 Hz fixed-step loop |
+
+Deterministic: one seeded RNG, a fixed 60 Hz timestep, and `?shot=`
+states (`kickoff`, `goal`, `select`, `fulltime`) for screenshots.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
