@@ -5,6 +5,7 @@ import { clockText } from './match.js';
 import { staminaZone } from './player.js';
 import { inMud } from './weather.js';
 import { CLUBS } from './data/teams.js';
+import { seasonPosition } from './season.js';
 
 export const TV = { w: 1280, h: 800, zoom: 2.05 };
 const CLAMP = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -89,11 +90,22 @@ function scoreboard(ctx, S) {
 
 function infoCard(ctx, S) {
   const m = S.match, w = S.weather.state;
-  const lines = [`GROUND ${CLUBS.indexOf(m.homeClub) + 1}/8 · ${m.homeClub.village.toUpperCase()}`, `☂ ${RAIN[w].label}  →  next ${S.weather.forecast ? S.weather.forecast.next.toUpperCase() : '—'}`, S.mode === 'cup' ? 'VILLAGE CUP · KNOCKOUT' : 'SUNDAY FRIENDLY · MATCHDAY'];
-  ctx.fillStyle = 'rgba(10,16,10,0.85)'; ctx.fillRect(TV.w - 384, 20, 360, 84);
-  ctx.fillStyle = '#ffd23f'; ctx.fillRect(TV.w - 384, 20, 360, 3);
+  let modeLine = S.mode === 'cup' ? 'VILLAGE CUP · KNOCKOUT' : 'SUNDAY FRIENDLY · MATCHDAY';
+  if (S.mode === 'season' && S.season) {
+    const pos = seasonPosition(S.season);
+    const ord = pos.position === 1 ? 'st' : pos.position === 2 ? 'nd' : pos.position === 3 ? 'rd' : 'th';
+    modeLine = `SUNDAY LEAGUE · MD ${S.season.matchday}/14 · ${pos.position}${ord} OF 8 · ${pos.points} PTS`;
+  }
+  const lines = [`GROUND ${CLUBS.indexOf(m.homeClub) + 1}/8 · ${m.homeClub.village.toUpperCase()}`, `☂ ${RAIN[w].label}  →  next ${S.weather.forecast ? S.weather.forecast.next.toUpperCase() : '—'}`, modeLine];
+  ctx.save();
+  ctx.font = 'bold 17px system-ui, sans-serif';
+  const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
+  const bw = Math.max(360, widest + 28);
+  ctx.fillStyle = 'rgba(10,16,10,0.85)'; ctx.fillRect(TV.w - 24 - bw, 20, bw, 84);
+  ctx.fillStyle = '#ffd23f'; ctx.fillRect(TV.w - 24 - bw, 20, bw, 3);
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  lines.forEach((l, i) => { ctx.fillStyle = i === 1 ? '#cfe3ff' : '#fff'; ctx.font = `bold ${i ? 16 : 17}px system-ui, sans-serif`; ctx.fillText(l, TV.w - 370, 40 + i * 24); });
+  lines.forEach((l, i) => { ctx.fillStyle = i === 1 ? '#cfe3ff' : '#fff'; ctx.font = `bold ${i ? 16 : 17}px system-ui, sans-serif`; ctx.fillText(l, TV.w - 10 - bw, 40 + i * 24); });
+  ctx.restore();
 }
 
 function playerCard(ctx, p) {

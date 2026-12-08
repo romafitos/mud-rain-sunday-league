@@ -4,6 +4,7 @@ import { PITCH, COLORS, CANVAS_W } from './config.js';
 import { clockText } from './match.js';
 import { staminaZone } from './player.js';
 import { clubRating } from './data/teams.js';
+import { seasonPosition } from './season.js';
 
 export function drawHUD(ctx, S) {
   const m = S.match;
@@ -41,9 +42,18 @@ export function drawHUD(ctx, S) {
   ctx.fillStyle = COLORS.textDim;
   ctx.font = 'bold 16px system-ui, sans-serif';
   ctx.textAlign = 'right';
-  ctx.fillText(S.mode === 'cup' ? '🏆 VILLAGE CUP' : 'FRIENDLY', cx - 268, 40);
-  ctx.font = '15px system-ui, sans-serif';
-  ctx.fillText(`R${clubRating(m.homeClub)} v R${clubRating(m.awayClub)}`, cx - 268, 64);
+  if (S.mode === 'season' && S.season) {
+    const pos = seasonPosition(S.season);
+    ctx.fillStyle = COLORS.accent;
+    ctx.fillText(`☂ SUNDAY LEAGUE · MD ${S.season.matchday}/14`, cx - 268, 40);
+    ctx.fillStyle = COLORS.textDim;
+    ctx.font = '15px system-ui, sans-serif';
+    ctx.fillText(`${pos.position}${pos.position === 1 ? 'st' : pos.position === 2 ? 'nd' : pos.position === 3 ? 'rd' : 'th'} OF 8 · ${pos.points} PTS`, cx - 268, 64);
+  } else {
+    ctx.fillText(S.mode === 'cup' ? '🏆 VILLAGE CUP' : 'FRIENDLY', cx - 268, 40);
+    ctx.font = '15px system-ui, sans-serif';
+    ctx.fillText(`R${clubRating(m.homeClub)} v R${clubRating(m.awayClub)}`, cx - 268, 64);
+  }
   if (S.controlled) drawStaminaBar(ctx, S.controlled, 48, 936, 300);
   drawPossession(ctx, S, cx - 150, 936, 300);
   ctx.textAlign = 'right';

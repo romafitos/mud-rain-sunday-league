@@ -84,7 +84,7 @@ export function drawMenu(ctx, S) {
   ctx.fillStyle = COLORS.textDim;
   ctx.fillText('WASD move · SPACE pass · X shoot · SHIFT sprint · C slide · P pause · R restart · H how to play', CANVAS_W / 2, 760);
   ctx.fillText(S.tip, CANVAS_W / 2, 792);
-  ctx.fillText('8 village clubs · 4 rain states · 12 set plays · 3 stamina zones · penalties', CANVAS_W / 2, 824);
+  ctx.fillText('8 village clubs · 14-matchday season · league table · top scorer · 3-yellow bans · 4 rain states · penalties', CANVAS_W / 2, 824);
   ctx.restore();
 }
 
@@ -153,10 +153,12 @@ export function drawSelect(ctx, S) {
   }
   ctx.fillStyle = COLORS.textDim;
   ctx.font = '18px system-ui, sans-serif';
-  ctx.fillText('↑↓ choose · ENTER kick off · ←→ change mode (Friendly / Village Cup)', CANVAS_W / 2, 894);
-  ctx.fillStyle = S.mode === 'cup' ? COLORS.accent : '#ffffff';
+  ctx.fillText('↑↓ choose · ENTER kick off · ←→ change mode (Friendly / Village Cup / Season)', CANVAS_W / 2, 894);
+  ctx.fillStyle = S.mode === 'friendly' ? '#ffffff' : COLORS.accent;
   ctx.font = 'bold 22px system-ui, sans-serif';
-  ctx.fillText(S.mode === 'cup' ? 'MODE: VILLAGE CUP (4 teams, 3 matches)' : 'MODE: FRIENDLY (one match)', CANVAS_W / 2, 930);
+  ctx.fillText(S.mode === 'cup' ? 'MODE: VILLAGE CUP (4 teams, 3 matches)'
+    : S.mode === 'season' ? 'MODE: SUNDAY LEAGUE SEASON (14 matchdays, league table, top scorer, bans)'
+    : 'MODE: FRIENDLY (one match)', CANVAS_W / 2, 930);
   ctx.restore();
 }
 
@@ -277,7 +279,7 @@ export function drawFulltime(ctx, S) {
   ctx.textAlign = 'center';
   ctx.font = '20px system-ui, sans-serif';
   ctx.fillStyle = '#f2f5ea';
-  ctx.fillText('R — instant restart   ·   ENTER — back to menu   ·   ' + (S.mode === 'cup' ? 'Cup progress saved.' : 'Friendly over.'), CANVAS_W / 2, 760);
+  ctx.fillText('R — instant restart   ·   ENTER — back to menu   ·   ' + (S.mode === 'season' ? 'Season progress saved — the table moves on.' : S.mode === 'cup' ? 'Cup progress saved.' : 'Friendly over.'), CANVAS_W / 2, 760);
   if (S.mode === 'cup' && S.cup) {
     ctx.fillStyle = COLORS.accent;
     ctx.font = 'bold 22px system-ui, sans-serif';

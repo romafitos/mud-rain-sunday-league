@@ -3,15 +3,21 @@
 import { CANVAS_W, CANVAS_H, DT, PITCH, SAVE_KEYS, RAIN } from './config.js';
 import { createInput } from './input.js';
 import { createAudio } from './audio.js';
-import { createMatch, updateMatch, doPass, doShoot, doTackle, setMessage, setBanner, resolvePenalty, advancePenalty, startPenalties, endMatch, onGoalScored } from './match.js';
+import { createMatch, updateMatch, doPass, doShoot, doTackle, setMessage, setBanner, resolvePenalty, advancePenalty, startPenalties, endMatch, onGoalScored, awardFoul } from './match.js';
 import { drawGame } from './render.js';
 import { screenToWorld } from './broadcast.js';
 import { drawMenu, drawSelect, drawPause, drawFulltime, drawPenalties, drawCup, drawHelp, loseCauseText, randomTip } from './screens.js';
+import { drawSeasonTable, drawChampions } from './seasonScreens.js';
+import {
+  createSeason, nextPlayerFixture, roundFixtures, simulateFixture,
+  recordPlayerMatch, simulateRound, seasonTable, clearServedBans,
+  bannedForMatchday, SEASON_MATCHDAYS,
+} from './season.js';
 import { CLUBS, clubById, pickRival, cupDraw } from './data/teams.js';
 import { WEATHER_LINES } from './data/names.min.js';
-import { createRng } from './rng.js';
+import { createRng, hashSeed } from './rng.js';
 import { choosePassTarget } from './teamAI.js';
-import { moveByInput, chargeShot } from './player.js';
+import { moveByInput, chargeShot, placeAtSlot } from './player.js';
 import { crowdGoal } from './crowd.js';
 import { createCommentary, commentaryUpdate } from './commentary.js';
 import { createWeather, makeForecast, updateRainDrops } from './weather.js';
@@ -45,11 +51,14 @@ const S = {
     { label: 'KICK OFF — FRIENDLY', mode: 'friendly' },
     { label: 'VILLAGE CUP (4 TEAMS)', mode: 'cup' },
     { label: 'PENALTY SHOOTOUT', mode: 'penalties' },
+    { label: 'SUNDAY LEAGUE SEASON — 14 MATCHDAYS', mode: 'season' },
   ],
   selectIndex: 0,
   forecast: null,
   cup: null,
   cupLine: '',
+  season: null,
+  seasonLine: '',
   shake: 0,
   tip: '',
   frozen: false,
@@ -97,10 +106,14 @@ function clearCup() {
   try { localStorage.removeItem(SAVE_KEYS.tournament); } catch (e) { /* ignore */ }
 }
 
-function startMatch(homeId, awayId, seed) {
+function startMatch(homeId, awayId, opts = {}) {
   const home = clubById(homeId);
   const away = clubById(awayId);
-  createMatch(S, home, away, { seed: seed || (20261207 + Math.floor(Math.random() * 1000)) });
+  const seed = typeof opts === 'number' ? opts : opts.seed;
+  createMatch(S, home, away, {
+    seed: seed || (20261207 + Math.floor(Math.random() * 1000)),
+    squads: typeof opts === 'object' ? opts.squads : undefined,
+  });
   S.commentary = createCommentary(S.rng);
   S.forecast = S.weather.forecast;
   S.prevRain = S.weather.state;
@@ -173,6 +186,131 @@ function advanceCup() {
   saveCup();
 }
 
+function saveSeason() {
+  if (!S.season) return;
+  try {
+    localStorage.setItem(SAVE_KEYS.season, JSON.stringify(S.season));
+  } catch (e) { /* ignore */ }
+}
+
+function loadSeason() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEYS.season);
+    if (!raw) return null;
+    const s = JSON.parse(raw);
+    if (!s || !Array.isArray(s.fixtures) || s.fixtures.length !== 56 || s.done) return null;
+    return s;
+  } catch (e) { /* ignore */ }
+  return null;
+}
+
+function clearSeasonSave() {
+  try { localStorage.removeItem(SAVE_KEYS.season); } catch (e) { /* ignore */ }
+}
+
+function refreshSeasonMenuItem() {
+  const item = S.menuItems[3];
+  if (!item) return;
+  item.label = S.season && !S.season.done
+    ? `CONTINUE SEASON — MD ${S.season.matchday}/14`
+    : 'SUNDAY LEAGUE SEASON — 14 MATCHDAYS';
+}
+
+function newSeason(club) {
+  const seed = 20261208 + (hashSeed(club.id) % 997);
+  S.season = createSeason(club.id, seed);
+  saveSeason();
+  refreshSeasonMenuItem();
+  S.screen = 'season';
+}
+
+function startSeasonMatch() {
+  const season = S.season;
+  const fixture = nextPlayerFixture(season);
+  if (!fixture) return;
+  const oppId = fixture.homeId === season.playerClub ? fixture.awayId : fixture.homeId;
+  season.currentFixture = fixture;
+  S.mode = 'season';
+  // You always play as the left-hand side (team 0); the result is
+  // recorded against the fixture's true home/away in advanceSeason.
+  startMatch(season.playerClub, oppId, {
+    seed: season.seed + season.matchday * 131,
+    squads: season.squads,
+  });
+  applySeasonBans(S);
+  S.screen = 'match';
+}
+
+// A player on 3 yellows sits out this matchday: swap in a sub from
+// the bench so the ban is visible in the starting XI, not just a list.
+function applySeasonBans(S) {
+  const season = S.season, m = S.match;
+  const applied = [];
+  for (let ti = 0; ti < 2; ti++) {
+    const club = ti === 0 ? m.homeClub : m.awayClub;
+    const team = m.teams[ti];
+    for (let i = 0; i < team.length; i++) {
+      const p = team[i];
+      if (!bannedForMatchday(season, club.id, p.number, season.matchday)) continue;
+      const sub = m.subs[ti].shift();
+      if (!sub) continue;
+      sub.homeX = p.homeX; sub.homeY = p.homeY; sub.index = p.index;
+      sub.stamina = 100; sub.state = 'idle'; sub.stateT = 0;
+      placeAtSlot(sub, ti);
+      team[i] = sub;
+      if (S.controlled === p) S.controlled = sub;
+      applied.push(`${p.name} (${club.short} #${p.number})`);
+    }
+  }
+  if (applied.length) {
+    setMessage(S, `SUSPENDED — ${applied.join('; ')} miss MD ${season.matchday} (3 yellows)`, 6);
+    S.seasonLine = applied.join('; ');
+  }
+}
+
+function advanceSeason(S) {
+  const season = S.season, m = S.match;
+  const fixture = season.currentFixture || nextPlayerFixture(season);
+  if (!fixture) { S.screen = 'season'; return; }
+  const homeGoals = fixture.homeId === season.playerClub ? m.score[0] : m.score[1];
+  const awayGoals = fixture.homeId === season.playerClub ? m.score[1] : m.score[0];
+  recordPlayerMatch(season, fixture, homeGoals, awayGoals);
+  simulateRound(season, season.matchday);
+  clearServedBans(season);
+  season.currentFixture = null;
+  if (season.matchday >= SEASON_MATCHDAYS) {
+    season.done = true;
+    season.champion = seasonTable(season)[0].club.id;
+    clearSeasonSave();
+    S.screen = 'champions';
+  } else {
+    season.matchday += 1;
+    saveSeason();
+    refreshSeasonMenuItem();
+    S.screen = 'season';
+  }
+}
+
+// A mid-season state for screenshots: rounds before `matchday`
+// fully played (all four fixtures each round, scorers counted).
+function demoSeason(matchday) {
+  const season = createSeason('mudlarks', 20261208);
+  const last = Math.min(matchday, SEASON_MATCHDAYS);
+  for (let md = 1; md < last; md++) {
+    season.matchday = md;
+    for (const f of roundFixtures(season, md)) simulateFixture(season, f);
+  }
+  season.matchday = last;
+  if (matchday > SEASON_MATCHDAYS) {
+    for (const f of roundFixtures(season, SEASON_MATCHDAYS)) {
+      if (!f.played) simulateFixture(season, f);
+    }
+    season.done = true;
+    season.champion = seasonTable(season)[0].club.id;
+  }
+  return season;
+}
+
 function setupShot(shot) {
   S.shot = shot;
   S.frozen = true;
@@ -180,6 +318,18 @@ function setupShot(shot) {
     S.screen = 'select';
     S.selectIndex = 0;
     S.forecast = { now: 'downpour', next: 'storm', then: 'drizzle' };
+    return;
+  }
+  if (shot === 'season') {
+    S.season = demoSeason(7);
+    S.mode = 'season';
+    S.screen = 'season';
+    return;
+  }
+  if (shot === 'champions') {
+    S.season = demoSeason(15);
+    S.mode = 'season';
+    S.screen = 'champions';
     return;
   }
   const home = CLUBS[0], away = CLUBS[3];
@@ -229,6 +379,12 @@ function setupShot(shot) {
       chaser.x = fwd.x - 30; chaser.y = fwd.y + 6;
       S.crowd.waveT = 999; S.crowd.waveTeam = 0;
       setBanner(S, 'FOUL!', `Late slide from behind — ${chaser.name}`, 999);
+    }
+    if (shot === 'kickoff') {
+      // The cover: a league match, so the season chip (MD + league
+      // position) is visible on the TV scoreboard card.
+      S.mode = 'season';
+      S.season = demoSeason(3);
     }
     return;
   }
@@ -369,7 +525,12 @@ function updateScreenInput() {
       const item = S.menuItems[S.menuIndex];
       S.audio.unlock();
       S.audio.click();
-      if (item.mode === 'cup') { S.mode = 'cup'; S.screen = 'select'; S.forecast = previewForecast(); }
+      if (item.mode === 'season') {
+        S.audio.unlock();
+        S.audio.click();
+        if (S.season && !S.season.done) { S.mode = 'season'; S.screen = 'season'; }
+        else { S.mode = 'season'; S.screen = 'select'; S.forecast = previewForecast(); }
+      } else if (item.mode === 'cup') { S.mode = 'cup'; S.screen = 'select'; S.forecast = previewForecast(); }
       else if (item.mode === 'penalties') {
         S.mode = 'penalties';
         const home = CLUBS[0];
@@ -384,20 +545,35 @@ function updateScreenInput() {
   if (S.screen === 'select') {
     if (input.wasPressed('down')) S.selectIndex = Math.min(7, S.selectIndex + 2);
     if (input.wasPressed('up')) S.selectIndex = Math.max(0, S.selectIndex - 2);
-    if (input.wasPressed('left')) S.mode = 'friendly';
-    if (input.wasPressed('right')) S.mode = 'cup';
+    const modes = ['friendly', 'cup', 'season'];
+    if (input.wasPressed('left')) S.mode = modes[(modes.indexOf(S.mode) + modes.length - 1) % modes.length];
+    if (input.wasPressed('right')) S.mode = modes[(modes.indexOf(S.mode) + 1) % modes.length];
     if (input.wasPressed('confirm') || input.wasPressed('pass')) {
       S.audio.unlock();
       S.audio.click();
       S.settings.mode = S.mode;
       saveSettings();
       if (S.mode === 'cup') newCup();
+      else if (S.mode === 'season') newSeason(CLUBS[S.selectIndex]);
       else startFriendly();
     }
     return;
   }
   if (S.screen === 'cup') {
     if (input.wasPressed('confirm') || input.wasPressed('pass')) startCupMatch();
+    return;
+  }
+  if (S.screen === 'season') {
+    if (input.wasPressed('confirm') || input.wasPressed('pass')) startSeasonMatch();
+    if (input.wasPressed('help')) { S.screen = 'menu'; S.audio.click(); }
+    return;
+  }
+  if (S.screen === 'champions') {
+    if (input.wasPressed('confirm') || input.wasPressed('pass')) {
+      const club = clubById(S.season.playerClub);
+      newSeason(club);
+    }
+    if (input.wasPressed('help')) { S.screen = 'menu'; S.audio.click(); }
     return;
   }
   if (S.screen === 'pause') {
@@ -407,10 +583,12 @@ function updateScreenInput() {
   }
   if (S.screen === 'fulltime') {
     if (input.wasPressed('restart')) {
+      if (S.mode === 'season' && S.season) { advanceSeason(S); return; }
       if (S.mode === 'cup' && S.cup) { advanceCup(); S.screen = 'cup'; }
       else startMatch(S.match.homeClub.id, S.match.awayClub.id);
     }
     if (input.wasPressed('confirm')) {
+      if (S.mode === 'season' && S.season) { advanceSeason(S); return; }
       if (S.mode === 'cup' && S.cup) { advanceCup(); S.screen = 'cup'; }
       else S.screen = 'menu';
     }
@@ -486,6 +664,8 @@ function tick() {
   if (S.screen === 'menu') { drawMenu(ctx, S); if (S.help) drawHelp(ctx, S); }
   else if (S.screen === 'select') drawSelect(ctx, S);
   else if (S.screen === 'cup') drawCup(ctx, S);
+  else if (S.screen === 'season') drawSeasonTable(ctx, S);
+  else if (S.screen === 'champions') drawChampions(ctx, S);
   else if (S.screen === 'pause') { drawGame(ctx, S); drawPause(ctx, S); }
   else if (S.screen === 'fulltime') drawFulltime(ctx, S);
   else if (S.screen === 'match' && S.match) {
@@ -495,6 +675,8 @@ function tick() {
 }
 
 loadSettings();
+const savedSeason = loadSeason();
+if (savedSeason) { S.season = savedSeason; refreshSeasonMenuItem(); }
 S.tip = randomTip(S.rng);
 S.input.enableTouch();
 const params = new URLSearchParams(location.search);
@@ -502,9 +684,29 @@ const shot = params.get('shot');
 if (shot) setupShot(shot);
 window.__MUD = S;
 
+// Test hook for the season probe: force the referee to award a foul
+// (a yellow) for a chosen player, exactly as a late slide would.
+window.__MUD_TEST__ = {
+  awardFoul: (team, idx) => {
+    const m = S.match;
+    if (!m) return false;
+    awardFoul(S, m.teams[team][idx], m.teams[1 - team][5]);
+    return true;
+  },
+};
+
 window.render_game_to_text = () => {
   const m = S.match;
   const out = { screen: S.screen, coords: 'canvas px, origin top-left, +x right, +y down' };
+  if (S.season) {
+    out.season = {
+      mode: S.mode, matchday: S.season.matchday, playerClub: S.season.playerClub,
+      done: S.season.done, champion: S.season.champion,
+      fixturesPlayed: S.season.fixtures.filter((f) => f.played).length,
+      bans: S.season.bans, cards: S.season.cards,
+      scorers: Object.values(S.season.scorers).sort((a, b) => b.goals - a.goals).slice(0, 5),
+    };
+  }
   if (m) {
     out.phase = m.phase; out.half = m.half; out.clock = Math.round(m.clock);
     out.score = m.score.slice();

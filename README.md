@@ -4,7 +4,7 @@
 [![rank](https://make.fun/badge/best-soccer-game-20261207-1600/romafitos/mud-rain-sunday-league/rank.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
 [![reward](https://make.fun/badge/best-soccer-game-20261207-1600/romafitos/mud-rain-sunday-league/reward.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
 
-**Weather changes the ball — 7-a-side, 8 village clubs, 4 rain states, 12 set plays, 3 stamina zones, penalties.**
+**Weather changes the ball — 7-a-side, 8 village clubs, a 14-matchday season, 4 rain states, 12 set plays, 3 stamina zones, penalties.**
 
 A village Sunday-league football game where the weather is the opponent.
 Rain changes how the ball behaves: a wet ball skids farther and grips less.
@@ -39,6 +39,18 @@ no files besides the ones in `game/`.
   and mud drain it, standing still recovers it.
 - A tournament mode: the 4-team Village Cup (two semi-finals and a final),
   with progress saved between sessions.
+- A season mode: the Sunday League — 14 matchdays, home and away against
+  each of the other 7 village clubs. A league table with real tie-breakers
+  (points, goal difference, goals for, head-to-head), the other three
+  fixtures simulated every round so the table moves even when you don't
+  play, a top-scorer race across the season, and yellow-card accumulation:
+  3 yellows earns a 1-match ban, shown on the team sheet and served by a
+  substitute starting in your place. League draws stand — a point each,
+  no extra time. Win the league and the champions screen lifts the trophy,
+  with the final table and the golden boot.
+- The season is visible in the match itself: a HUD chip shows the
+  matchday (MD n/14) and your league position, and the TV scoreboard card
+  carries the same line.
 - 40+ crowd dots that wave, jump and chant when a goal goes in, plus
   confetti, a match-stats screen (possession, shots, pass accuracy,
   tackles) and a man of the match.
@@ -70,7 +82,9 @@ Every source file has one clear job, named for what it does:
 | `game/src/teamAI.js` | pressing, shape, pass choice |
 | `game/src/goalkeeper.js` | keeper positioning + diving |
 | `game/src/tactics.js` | formations + 12 set plays |
-| `game/src/match.js` | clock, goals, referee, penalties |
+| `game/src/match.js` | clock, goals, referee, penalties, season hooks |
+| `game/src/season.js` | 14-matchday season: fixtures, table, simulated results, top scorer, bans |
+| `game/src/seasonScreens.js` | league table screen, team sheet, champions screen |
 | `game/src/commentary.js` | village commentator: score, weather, stamina lines |
 | `game/src/weather.js` | rain + mud model |
 | `game/src/crowd.js` | crowd, chants, confetti |
@@ -90,7 +104,8 @@ Every source file has one clear job, named for what it does:
 | `game/src/main.js` | boot + 60 Hz fixed-step loop |
 
 Deterministic: one seeded RNG, a fixed 60 Hz timestep, and `?shot=`
-states (`kickoff`, `foul`, `goal`, `goalcam`, `select`, `fulltime`) for screenshots.
+states (`kickoff`, `foul`, `goal`, `goalcam`, `select`, `fulltime`,
+`season`, `champions`) for screenshots.
 Automated play-tests read `window.render_game_to_text()` (a JSON view of
 the match) and step the loop with `window.advanceTime(ms)`.
 

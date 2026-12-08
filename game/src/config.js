@@ -146,6 +146,14 @@ export const INPUT = {
 export const SAVE_KEYS = {
   settings: 'mrsleague.settings.v1',
   tournament: 'mrsleague.cup.v1',
+  season: 'mrsleague.season.v1',
+};
+
+export const SEASON = {
+  name: 'SUNDAY LEAGUE',
+  matchdays: 14,
+  clubs: 8,
+  banYellows: 3,
 };
 
 export const CUP = {
@@ -154,6 +162,6 @@ export const CUP = {
   rounds: ['SEMI-FINAL 1', 'SEMI-FINAL 2', 'THE FINAL'],
 };
 
-export const SHOTS = ['kickoff', 'goal', 'select', 'fulltime'];
+export const SHOTS = ['kickoff', 'goal', 'select', 'fulltime', 'season', 'champions'];
 
-export const CLUBS_COUNT_HINT = '8 CLUBS · 80 VILLAGERS · 4 RAIN STATES · 12 SET PLAYS · FOULS + YELLOWS · PENALTIES · V = TV / WIDE · R = RESTART';
+export const CLUBS_COUNT_HINT = '8 CLUBS · 14-MATCHDAY SEASON · LEAGUE TABLE · TOP SCORER · 3-YELLOW BANS · 4 RAIN STATES · PENALTIES · V = TV / WIDE';

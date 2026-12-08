@@ -13,6 +13,7 @@ import { updateTeamAI, pickControlled } from './teamAI.js';
 import { chooseSetPlay, setPlaySetup, arrangeSetPlay, arrangeSetPlayDefence, shapeForScore, FORMATIONS } from './tactics.js';
 import { squadNames, SHIRT_NUMBERS, GOAL_LINES, SAVE_LINES, WEATHER_LINES, FULLTIME_LINES } from './data/names.min.js';
 import { clubRating } from './data/teams.js';
+import { recordSeasonGoal, recordSeasonYellow, BAN_YELLOWS } from './season.js';
 import { dist, clamp, kick } from './physics.js';
 import { createOfficials, updateOfficials, refSignal } from './officials.js';
 
@@ -23,11 +24,17 @@ export function createMatch(S, homeClub, awayClub, opts = {}) {
   makeForecast(weather, rng);
   const crowd = createCrowd(seed + 13);
   const teams = [homeClub, awayClub].map((club, ti) => {
-    const names = squadNames(createRng(hashSeed(club.id) + seed));
+    // A season passes its own stable squads so a #9 keeps the same
+    // name (and the same top-scorer tally) all 14 matchdays.
+    const names = opts.squads && opts.squads[club.id]
+      ? opts.squads[club.id]
+      : squadNames(createRng(hashSeed(club.id) + seed));
     return names.slice(0, 7).map((name, i) => createPlayer(ti, i, name, SHIRT_NUMBERS[i]));
   });
   const subs = [homeClub, awayClub].map((club, ti) => {
-    const names = squadNames(createRng(hashSeed(club.id) + seed + 1000));
+    const names = opts.squads && opts.squads[club.id]
+      ? opts.squads[club.id]
+      : squadNames(createRng(hashSeed(club.id) + seed + 1000));
     return names.slice(7, 10).map((name, i) => {
       const p = createPlayer(ti, 7 + i, name, [12, 14, 15][i]);
       p.x = -100; p.y = -100;
@@ -158,6 +165,10 @@ export function onGoalScored(S, scoringTeam) {
   if (scorer && scorer.team === scoringTeam) {
     scorer.goals += 1;
     scorer.motm += 3;
+    if (S.mode === 'season' && S.season) {
+      const club = scoringTeam === 0 ? m.homeClub : m.awayClub;
+      recordSeasonGoal(S.season, club.id, scorer.number);
+    }
   }
   const assist = scorer;
   if (assist) assist.assists += 0;
@@ -393,9 +404,15 @@ export function updateMatch(S, dt) {
         S.audio.whistle(2);
       } else if (m.phase === 'play') {
         if (m.score[0] === m.score[1]) {
-          m.extraTime = true; m.goldenGoal = true; m.phase = 'extratime'; m.phaseT = 0; m.clock = 0;
-          setBanner(S, 'GOLDEN GOAL', 'Next goal wins. The rain decides.', 3);
-          resetForKickoff(S, m.coinToss);
+          if (S.mode === 'season') {
+            // League football: a draw stands — a point each, no
+            // golden goal, no penalties. The table takes it from here.
+            endMatch(S, -1, 'Level after two halves — a point each in the Sunday League.');
+          } else {
+            m.extraTime = true; m.goldenGoal = true; m.phase = 'extratime'; m.phaseT = 0; m.clock = 0;
+            setBanner(S, 'GOLDEN GOAL', 'Next goal wins. The rain decides.', 3);
+            resetForKickoff(S, m.coinToss);
+          }
         } else {
           endMatch(S, m.score[0] > m.score[1] ? 0 : 1,
             m.score[0] > m.score[1] ? 'You won the mud.' : 'Outplayed in the rain.');
@@ -520,6 +537,13 @@ export function awardFoul(S, p, victim) {
   m.stats.fouls[p.team] += 1;
   p.state = 'idle'; p.vx = 0; p.vy = 0;
   p.yellows = (p.yellows || 0) + 1;
+  if (S.mode === 'season' && S.season) {
+    const club = p.team === 0 ? m.homeClub : m.awayClub;
+    const banMd = recordSeasonYellow(S.season, club.id, p.number);
+    if (banMd) {
+      setMessage(S, `${p.name} — ${BAN_YELLOWS}rd yellow of the season: BANNED for MD ${banMd}`, 5);
+    }
+  }
   m.officials.card = { name: p.name, t: 2.6 };
   const spot = pen ? { x: goalX + (team === 0 ? -92 : 92), y: cy } : { x: victim.x, y: victim.y };
   startSetPlay(S, 'freekick', team, spot);
